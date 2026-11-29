@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Copy, Expand, Lock } from "lucide-react"
+import { Copy, Expand, Lock, Moon, Sun } from "lucide-react"
 import { toast } from "sonner"
 import { useStore } from "@/data/store"
 import { supabase } from "@/lib/backend"
@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils"
  * The views themselves live in public/screen/ (one page for this tab and for the
  * TV in the manager's room). Here it runs in a frame with ?embed=1 and borrows
  * this page's own Supabase session through window.__andalusScreen; it never
- * refreshes the session itself, so it cannot sign the owner out.
+ * refreshes the session itself, so it cannot sign the owner out. Day or night: the same stored choice as the
+ * screen page (same origin, so the same localStorage key), sent to the frame and back by postMessage.
  */
 
 const VIEWS = [
@@ -28,6 +29,8 @@ const VIEWS = [
 ]
 const COUNT = VIEWS.length
 const VIEW_KEY = "andalus-display-view"
+const THEME_KEY = "andalus-screen-theme" // the screen page reads the same key
+type Theme = "light" | "dark"
 type Bridge = { __andalusScreen?: { token(): Promise<string | null> } }
 
 function storedView(): number {
@@ -39,11 +42,20 @@ function storedView(): number {
   }
 }
 
+function storedTheme(): Theme {
+  try {
+    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark"
+  } catch {
+    return "dark"
+  }
+}
+
 export function DisplayPage() {
   const { vault, canEdit } = useStore()
   const frame = useRef<HTMLIFrameElement>(null)
   const [view, setView] = useState(storedView)
-  const [src] = useState(() => `./screen/?embed=1&view=${storedView()}`)
+  const [theme, setTheme] = useState<Theme>(storedTheme)
+  const [src] = useState(() => `./screen/?embed=1&view=${storedView()}&theme=${storedTheme()}`)
 
   useEffect(() => {
     const w = window as unknown as Bridge
@@ -56,7 +68,9 @@ export function DisplayPage() {
       },
     }
     const onMessage = (e: MessageEvent) => {
-      if (e.origin === window.location.origin && e.data?.type === "andalus-screen-view" && typeof e.data.view === "number") setView(e.data.view)
+      if (e.origin !== window.location.origin) return
+      if (e.data?.type === "andalus-screen-view" && typeof e.data.view === "number") setView(e.data.view)
+      else if (e.data?.type === "andalus-screen-theme" && (e.data.theme === "light" || e.data.theme === "dark")) setTheme(e.data.theme)
     }
     window.addEventListener("message", onMessage)
     return () => {
@@ -78,6 +92,16 @@ export function DisplayPage() {
     setView(v)
     frame.current?.contentWindow?.postMessage({ type: "andalus-screen", view: v }, window.location.origin)
   }, [])
+  const toggleTheme = useCallback(() => {
+    const next: Theme = theme === "light" ? "dark" : "light"
+    setTheme(next)
+    try {
+      localStorage.setItem(THEME_KEY, next)
+    } catch {
+      /* the choice is only remembered when storage is allowed */
+    }
+    frame.current?.contentWindow?.postMessage({ type: "andalus-screen", theme: next }, window.location.origin)
+  }, [theme])
   const full = useCallback(() => {
     const el = frame.current as (HTMLIFrameElement & { webkitRequestFullscreen?: () => void }) | null
     if (!el) return
@@ -95,12 +119,13 @@ export function DisplayPage() {
       else if (e.key === "ArrowLeft") pick(view + 1)
       else if (e.key === "ArrowRight") pick(view - 1)
       else if (e.key === "f" || e.key === "F") full()
+      else if (e.key === "0") toggleTheme()
       else return
       e.preventDefault()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [view, pick, full])
+  }, [view, pick, full, toggleTheme])
 
   if (!vault.isOwner && !canEdit)
     return (
@@ -134,9 +159,18 @@ export function DisplayPage() {
           </span>
         }
         title="شاشة العرض"
-        description="تسعة عروض مختصرة للشاشة الكبيرة. اختر العرض بنفسك، ولا ينتقل وحده."
+        description="تسعة عروض مختصرة للشاشة الكبيرة، بالوضع الليلي أو النهاري. اختر العرض بنفسك، ولا ينتقل وحده."
         actions={
           <>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={theme === "light" ? "الشاشة الآن بالوضع النهاري" : "الشاشة الآن بالوضع الليلي"}
+              className="inline-flex h-11 items-center gap-2 rounded-full border bg-card px-4 text-[15px] font-bold text-primary hover:bg-accent"
+            >
+              {theme === "light" ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
+              {theme === "light" ? "الوضع الليلي" : "الوضع النهاري"}
+            </button>
             <button type="button" onClick={copyLink} title={tvLink} className="inline-flex h-11 items-center gap-2 rounded-full border bg-card px-4 text-[15px] font-bold text-primary hover:bg-accent">
               <Copy className="h-4 w-4" aria-hidden="true" />
               رابط التلفزيون
@@ -172,12 +206,12 @@ export function DisplayPage() {
           )
         })}
       </div>
-      <div className="overflow-hidden rounded-2xl border bg-[#05050f] shadow-[0_20px_40px_-20px_rgb(20_20_80/0.45)]" style={{ aspectRatio: "16 / 9" }}>
+      <div className={cn("overflow-hidden rounded-2xl border shadow-[0_20px_40px_-20px_rgb(20_20_80/0.45)]", theme === "light" ? "bg-[#e4e4ee]" : "bg-[#05050f]")} style={{ aspectRatio: "16 / 9" }}>
         <iframe ref={frame} src={src} title="شاشة العرض" className="block h-full w-full border-0" allow="fullscreen; screen-wake-lock" allowFullScreen />
       </div>
       <p className="mt-3 flex flex-wrap justify-between gap-2 text-[13.5px] text-muted-foreground">
         <span>
-          بلوحة المفاتيح: <kbd className="rounded border bg-card px-1.5 font-bold">1</kbd>–<kbd className="rounded border bg-card px-1.5 font-bold">{COUNT}</kbd> أو الأسهم · <kbd className="rounded border bg-card px-1.5 font-bold">F</kbd> ملء الشاشة
+          بلوحة المفاتيح: <kbd className="rounded border bg-card px-1.5 font-bold">1</kbd>–<kbd className="rounded border bg-card px-1.5 font-bold">{COUNT}</kbd> أو الأسهم · <kbd className="rounded border bg-card px-1.5 font-bold">F</kbd> ملء الشاشة · <kbd className="rounded border bg-card px-1.5 font-bold">0</kbd> الوضع النهاري أو الليلي
         </span>
         <span>على التلفزيون: افتح الرابط وادخل بحساب «شاشة عرض» من صفحة الأعضاء، والتحكم بأرقام الريموت أو أسهمه.</span>
       </p>

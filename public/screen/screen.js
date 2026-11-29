@@ -10,6 +10,7 @@
  * (window.parent.__andalusScreen.token) ولا تجدّده أبدًا حتى لا تُخرج المدير من المنصة.
  * قاعدة البيانات لا تعطي حساب الشاشة إلا studentCounts وcsrPlans وindicators وpbxBranchReports وpbxOfficers
  * وpbxReports وremedialStages وremedialRows وremedialSync وcompetitors وcompetitorsMeta والمجموعات العامة (screen_collection).
+ * الوضع الليلي أو النهاري يختاره المشاهد (من القائمة أو بالرقم 0) ويُحفظ في المتصفح؛ داخل المنصة يتبادله مع زر التبويب.
  * الرابط والمفتاح العام (publishable) عامّان بطبيعتهما كما في src/config.ts.
  */
 (function () {
@@ -19,6 +20,7 @@
   var POLL_MS = 60000 // فحص البيانات كل دقيقة
   var STORE = 'andalus-screen-session'
   var VIEW_STORE = 'andalus-screen-view'
+  var THEME_STORE = 'andalus-screen-theme' // 'light' أو 'dark'؛ الافتراضي الليلي كما كانت الشاشة
   var LEVELS = { wdGood: 0.08, wdFollow: 0.12, ocHigh: 0.85, ocGood: 0.7 } // اعتمدها مدير المنصة
   var EMBED = /[?&]embed=1/.test(location.search)
   var VIEWS = [[1, 'الطلاب والانسحاب'], [2, 'رضا العملاء'], [3, 'المسؤولية المجتمعية'], [4, 'التواصل الاجتماعي'], [5, 'قنوات الواتساب'], [6, 'السنترال · الفروع'], [7, 'السنترال · المسؤولون'], [8, 'الخطط العلاجية'], [9, 'المنافسون']]
@@ -44,6 +46,26 @@
   try { var saved = parseInt(localStorage.getItem(VIEW_STORE), 10); if (saved >= 1 && saved <= N) view = saved } catch (e) { /* no storage */ }
   var qv = /[?&]view=(\d)/.exec(location.search)
   if (qv && +qv[1] >= 1 && +qv[1] <= N) view = +qv[1]
+
+  /* ------------------------------------------------------------ day and night: every colour is a token in screen.css, html.light swaps them */
+  var theme = 'dark'
+  try { if (localStorage.getItem(THEME_STORE) === 'light') theme = 'light' } catch (e) { /* no storage */ }
+  var qt = /[?&]theme=(light|dark)/.exec(location.search)
+  if (qt) theme = qt[1]
+  function applyTheme() {
+    var h = document.documentElement
+    if (theme === 'light') h.classList.add('light'); else h.classList.remove('light')
+  }
+  applyTheme()
+  function setTheme(t, fromPortal) {
+    t = t === 'light' ? 'light' : 'dark'
+    if (t === theme) return
+    theme = t
+    try { localStorage.setItem(THEME_STORE, t) } catch (e) { /* no storage */ }
+    applyTheme()
+    if (started) render() // the dropdown item names the other mode
+    if (EMBED && !fromPortal) try { window.parent.postMessage({ type: 'andalus-screen-theme', theme: t }, location.origin) } catch (e) { /* not framed */ }
+  }
 
   /* ------------------------------------------------------------ fit 1920×1080 to the screen */
   function fit() {
@@ -82,7 +104,7 @@
   }
   function logo(p) {
     var m = MARKS && MARKS[p]
-    if (!m) return '<span class="pl" style="background:#33335a"></span>'
+    if (!m) return '<span class="pl unk"></span>'
     return '<span class="pl" style="background:' + m.bg + '"><svg viewBox="0 0 24 24"><g transform="translate(5 5) scale(.58)"><path d="' + m.d + '" fill="' + m.fill + '"/></g></svg></span>'
   }
 
@@ -260,7 +282,8 @@
     var cur = VIEWS[view - 1]
     // one dropdown instead of a row of buttons (طلب مدير المنصة); on the TV it also holds full screen and sign out
     var items = VIEWS.map(function (d, i) { return '<button type="button" class="vi' + (d[0] === view ? ' on' : '') + '" data-v="' + d[0] + '"><b>' + d[0] + '</b><span>' + TITLES[i] + '<small>' + HINTS[i] + '</small></span></button>' }).join('')
-    var acts = EMBED ? '' : '<div class="vsep"></div><button type="button" class="vi act" data-act="full"><span>ملء الشاشة</span></button><button type="button" class="vi act" data-act="out"><span>تسجيل الخروج</span></button>'
+    var acts = '<div class="vsep"></div><button type="button" class="vi act" data-act="theme"><span>' + (theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري') + '<small>أو الرقم 0</small></span></button>' +
+      (EMBED ? '' : '<button type="button" class="vi act" data-act="full"><span>ملء الشاشة</span></button><button type="button" class="vi act" data-act="out"><span>تسجيل الخروج</span></button>')
     var now = new Date()
     return '<header class="hd"><div class="brand"><div class="mark">✦</div><div><h1>' + TITLES[view - 1] + '</h1><p>' + subtitle() + '</p></div></div>' +
       '<div class="vpick"><button type="button" class="vsel" id="vsel" aria-haspopup="true" aria-expanded="false"><b>' + cur[0] + '</b><span>' + cur[1] + '</span><i class="caret"></i></button>' +
@@ -272,9 +295,9 @@
   function gauge(v) {
     var r = 56, len = Math.PI * r
     function pt(t, rr) { return [70 + rr * Math.cos(Math.PI * t), 72 - rr * Math.sin(Math.PI * t)] }
-    function tick(t) { var a = pt(t, 46), b = pt(t, 67); return '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" stroke="#d8b14b" stroke-width="3" stroke-linecap="round"/>' }
-    return '<svg viewBox="0 0 140 80" class="gauge"><path d="M126 72 A56 56 0 0 0 14 72" fill="none" stroke="#24244a" stroke-width="14" stroke-linecap="round"/>' +
-      '<path d="M126 72 A56 56 0 0 0 14 72" fill="none" stroke="#d8b14b" stroke-width="14" stroke-linecap="round" stroke-dasharray="' + (len * Math.max(0, Math.min(1, v))).toFixed(1) + ' ' + len.toFixed(1) + '"/>' +
+    function tick(t) { var a = pt(t, 46), b = pt(t, 67); return '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" class="gt" stroke-width="3" stroke-linecap="round"/>' }
+    return '<svg viewBox="0 0 140 80" class="gauge"><path d="M126 72 A56 56 0 0 0 14 72" fill="none" class="gk0" stroke-width="14" stroke-linecap="round"/>' +
+      '<path d="M126 72 A56 56 0 0 0 14 72" fill="none" class="gk1" stroke-width="14" stroke-linecap="round" stroke-dasharray="' + (len * Math.max(0, Math.min(1, v))).toFixed(1) + ' ' + len.toFixed(1) + '"/>' +
       tick(LEVELS.ocGood) + tick(LEVELS.ocHigh) + '</svg>'
   }
   function of(n) { return '<span class="of">من ' + n + '</span>' }
@@ -310,8 +333,8 @@
       (t.regular != null ? '<div class="split"><i style="width:' + (t.regular / Math.max(t.current, 1) * 100).toFixed(1) + '%"></i></div><small><em class="d w"></em>منتظم ' + num(t.regular) + '<em class="d g"></em>مستجد ' + num(t.newcomers) + '</small>' : '') + '</div>' +
       '<div class="k"><span>الطلاب الجدد</span><b>' + num(t.newcomers) + '</b><small>بحالة «مستجد»</small></div>' +
       // نسبة النمو: its own card, as on the platform page (طلب مدير المنصة)
-      '<div class="k"><span>نسبة النمو</span>' + (t.growth != null ? '<b class="' + (t.growth >= 0 ? 'pos' : 'neg') + '">' + signed(t.growth) + '</b>' : '<b class="soft">—</b>') +
-        '<small>' + (prelim && t.growth != null ? '<i class="tag">مبدئية</i> ' : '') + (t.previous != null ? 'العام الماضي ' + num(t.previous) : 'عن العام الماضي') + '</small></div>' +
+      '<div class="k"><span>نسبة النمو' + (prelim && t.growth != null ? '<i class="tag">مبدئية</i>' : '') + '</span>' + (t.growth != null ? '<b class="' + (t.growth >= 0 ? 'pos' : 'neg') + '">' + signed(t.growth) + '</b>' : '<b class="soft">—</b>') +
+        '<small>' + (t.previous != null ? 'العام الماضي ' + num(t.previous) : 'عن العام الماضي') + '</small></div>' +
       '<div class="k"><span>المنسحبون</span><b>' + num(t.withdrawn) + '</b>' + (t.transferred != null ? '<small>لا يشمل ' + num(t.transferred) + ' محوّلًا</small>' : '') + '</div>' +
       '<div class="k"><span>نسبة الانسحاب</span><b>' + pct(t.withdrawalRate) + '</b><small><i class="chip ' + w[0] + '">' + w[1] + '</i></small></div>' +
       '<div class="k gk"><span>نسبة الإشغال</span><div class="gw">' + gauge(t.occupancy) + '<b>' + pct(t.occupancy) + '</b></div><i class="chip ' + o[0] + '">' + o[1] + '</i></div>' +
@@ -332,11 +355,10 @@
     var wrows = watch.length ? '<ul class="watch">' + shownWatch.map(function (b) {
       return '<li><span class="n">' + esc(short(b.name)) + '</span><span class="wv"><small>' + cnt(b.withdrawn, 'منسحب واحد', 'منسحبان', 'منسحبين', 'منسحبًا') + '</small><i class="chip bad">' + pct(b.withdrawalRate) + '</i></span></li>'
     }).join('') + (watch.length > shownWatch.length ? '<li class="more">و' + (watch.length - shownWatch.length) + ' فروع أخرى في تبويب أعداد الطلاب</li>' : '') + '</ul>' : '<p class="none">لا فرع نسبة انسحابه فوق ' + L('12%') + '</p>'
-    var SC = ['#d8b14b', '#33bdf2', '#8f8fe6', '#4fcf8e', '#c084fc', '#ef6a5c']
     var st = t.stages || [], names = c.stageNames || [], tot = st.reduce(function (a, b) { return a + b }, 0) || 1
     var stages = names.length && st.length ? '<div class="card"><h2>حسب المرحلة <span>الطلاب الحاليون</span></h2><div class="stack">' +
-      st.map(function (v, i) { return '<i style="width:' + (v / tot * 100).toFixed(2) + '%;background:' + SC[i % SC.length] + '"></i>' }).join('') + '</div><p class="sleg">' +
-      names.map(function (n, i) { return '<span><em style="background:' + SC[i % SC.length] + '"></em>' + esc(n) + ' <b>' + num(st[i] || 0) + '</b></span>' }).join('') + '</p></div>' : ''
+      st.map(function (v, i) { return '<i class="s' + (i % 6 + 1) + '" style="width:' + (v / tot * 100).toFixed(2) + '%"></i>' }).join('') + '</div><p class="sleg">' +
+      names.map(function (n, i) { return '<span><em class="s' + (i % 6 + 1) + '"></em>' + esc(n) + ' <b>' + num(st[i] || 0) + '</b></span>' }).join('') + '</p></div>' : ''
     return header() + kpis +
       '<section class="body b1"><div class="card big"><h2>الفروع <span>مرتبة حسب عدد الطلاب · طول شريط الإشغال = الطاقة التشغيلية</span></h2>' +
       '<div class="mrow mh"><span class="n">الفرع</span><span class="tw">الإشغال</span><b></b><span class="tw">نسبة الانسحاب</span><b></b><small>المنسحبون</small></div>' +
@@ -360,10 +382,10 @@
     var targets = withPrior.map(function (d) { return nv(d.annualTarget) }).filter(function (x) { return x !== null && x > 0 })
     var below = withPrior.filter(function (d) { var a = nv(d.annualTarget); return a !== null && a > 0 && a < nv(d.prior) })
     var kpis = '<section class="kpis">' +
-      '<div class="k hero"><span>فروع لها نتيجة العام السابق</span><b>' + withPrior.length + of(sat.length) + '</b><small>' + (noPrior.length ? 'بلا نتيجة للعام السابق: ' + esc(noPrior.join('، ')) : 'كل الفروع لها نتيجة') + '</small></div>' +
+      '<div class="k hero"><span>فروع لها نتيجة العام السابق</span><b>' + withPrior.length + of(sat.length) + '</b><small>' + (noPrior.length ? heroList('بلا نتيجة للعام السابق', noPrior, 56) : 'كل الفروع لها نتيجة') + '</small></div>' +
       '<div class="k"><span>نتائج الفصل الأول (رضا العملاء)</span>' + (s1.length ? '<b>' + s1.length + of(sat.length) + '</b><small>تظهر في عمود «الفصل الأول»</small>' : '<b class="soft">لم تُدخل بعد</b><small>تظهر هنا تلقائيًا عند إدخالها في ملفات الفروع</small>') + '</div>' +
       '<div class="k"><span>مستهدف الرضا لهذا العام</span>' + (targets.length ? '<b class="mid">' + L(Math.min.apply(null, targets).toFixed(1).replace(/\.0$/, '') + '%') + ' – ' + L(Math.max.apply(null, targets).toFixed(1).replace(/\.0$/, '') + '%') + '</b><small>أدنى وأعلى مستهدف سنوي بين الفروع</small>' : '<b class="soft">—</b>') + '</div>' +
-      '<div class="k"><span>مستهدف أقل من نتيجة العام السابق</span><b>' + below.length + '</b><small>' + (below.length ? esc(below.map(name).join('، ')) : 'لا يوجد') + '</small></div></section>'
+      '<div class="k"><span>مستهدف أقل من نتيجة العام السابق</span><b>' + below.length + '</b><small>' + (below.length ? esc(few(below.map(name))) : 'لا يوجد') + '</small></div></section>'
     var rows = withPrior.slice().sort(function (a, b) { return nv(b.prior) - nv(a.prior) }).map(function (d) {
       var a = nv(d.annualTarget), r1 = nv(d.s1Result), t1 = nv(d.s1Target)
       var mark = a !== null && a > 0 ? '<em style="right:' + Math.min(a, 100).toFixed(1) + '%"></em>' : ''
@@ -423,10 +445,10 @@
     var startedRows = rows.filter(function (r) { return pv(r.ac) > 0 })
     var noneApproved = rows.filter(function (r) { return r.projects && !r.approved }).length
     var kpis = '<section class="kpis">' +
-      '<div class="k hero"><span>فروع لها خطة</span><b>' + rows.length + of(plans.length) + '</b><small>' + (nolink.length ? 'بلا رابط في سجل المسؤولية المجتمعية: ' + esc(nolink.join('، ')) : 'كل الفروع لها رابط خطة') + '</small></div>' +
+      '<div class="k hero"><span>فروع لها خطة</span><b>' + rows.length + of(plans.length) + '</b><small>' + (nolink.length ? heroList('بلا رابط في سجل المسؤولية المجتمعية', nolink, 56) : 'كل الفروع لها رابط خطة') + '</small></div>' +
       '<div class="k"><span>المشاريع المخططة</span><b>' + all + '</b><small>تعليمي ' + edu + ' · تربوي قيمي ' + val + (other ? ' · أخرى ' + other : '') + '</small></div>' +
       '<div class="k"><span>المشاريع المعتمدة</span><b>' + approved + of(all) + '</b><small>الاعتماد كما في عمود الاعتماد بكل خطة</small></div>' +
-      '<div class="k"><span>فروع بدأ تحقق مستهدفها</span><b>' + startedRows.length + of(rows.length) + '</b><small>' + (startedRows.length ? startedRows.map(function (r) { return esc(r.n) + ' ' + shown(r.ac) }).join('، ') : 'لا يوجد بعد') + '</small></div></section>'
+      '<div class="k"><span>فروع بدأ تحقق مستهدفها</span><b>' + startedRows.length + of(rows.length) + '</b><small>' + (startedRows.length ? few(startedRows.map(function (r) { return esc(r.n) + ' ' + shown(r.ac) }), 3) : 'لا يوجد بعد') + '</small></div></section>'
     var yes = '<span class="yes">✓</span>', no = '<span class="no">—</span>'
     var trs = rows.map(function (r) {
       return '<tr><td class="n">' + esc(r.n) + '</td><td class="c">' + (r.projects || no) + '</td><td class="c">' + (r.edu ? yes : no) + '</td><td class="c">' + (r.val ? yes : no) + '</td>' +
@@ -434,17 +456,17 @@
         '<td><span class="mini"><i style="width:' + Math.min(pv(r.ac), 100).toFixed(0) + '%"></i></span>' + shown(r.ac) + '</td></tr>'
     }).join('')
     var follow = []
-    if (nolink.length) follow.push([nolink.join('، '), 'لا رابط لخطتها في سجل روابط المسؤولية المجتمعية'])
+    if (nolink.length) follow.push([few(nolink, 3), 'لا رابط لخطتها في سجل روابط المسؤولية المجتمعية'])
     noProjects.forEach(function (n) { follow.push([n, 'الخطة موجودة بلا مشاريع مكتوبة']) })
     missing.forEach(function (m) { follow.push([m[0], 'لا يوجد مشروع في ' + m[1]]) })
     if (noneApproved) follow.push([noneApproved + (noneApproved > 10 ? ' فرعًا' : ' فروع'), 'لم يُعتمد أي مشروع من خطتها بعد'])
     var shownFollow = follow.length > 5 ? follow.slice(0, 4) : follow
     var flist = follow.length ? '<ul class="list miss">' + shownFollow.map(function (f) { return '<li><div class="nm"><b>' + esc(f[0]) + '</b><span>' + esc(f[1]) + '</span></div></li>' }).join('') +
       (follow.length > shownFollow.length ? '<li class="more">و' + (follow.length - shownFollow.length) + ' ملاحظات أخرى في تبويب خطط الفروع</li>' : '') + '</ul>' : '<p class="none">لا ملاحظات على الخطط</p>'
-    var tracks = [['المسار التعليمي', edu, '#33bdf2'], ['المسار التربوي القيمي', val, '#d8b14b']]
-    if (other) tracks.push(['مشاريع إضافية', other, '#8f8fe6'])
+    var tracks = [['المسار التعليمي', edu, 's2'], ['المسار التربوي القيمي', val, 's1']]
+    if (other) tracks.push(['مشاريع إضافية', other, 's3'])
     var maxT = max(tracks.map(function (x) { return x[1] })) || 1
-    var tbars = tracks.map(function (x) { return '<div class="br t"><span class="n">' + x[0] + '</span><span class="tw"><span class="tr" style="display:block"><i style="background:' + x[2] + ';width:' + (x[1] / maxT * 100).toFixed(1) + '%"></i></span></span><b>' + x[1] + '</b></div>' }).join('')
+    var tbars = tracks.map(function (x) { return '<div class="br t"><span class="n">' + x[0] + '</span><span class="tw"><span class="tr" style="display:block"><i class="' + x[2] + '" style="width:' + (x[1] / maxT * 100).toFixed(1) + '%"></i></span></span><b>' + x[1] + '</b></div>' }).join('')
     return header() + kpis +
       '<section class="body b3"><div class="card big"><h2>خطة كل فرع <span>«تحقق مستهدف العام» كما في ورقة كل فرع</span></h2>' +
       '<table class="ct"><thead><tr><th>الفرع</th><th>المشاريع</th><th>تعليمي</th><th>تربوي قيمي</th><th>معتمد</th><th>تحقق مستهدف العام</th></tr></thead><tbody>' + trs + '</tbody></table></div>' +
@@ -504,7 +526,7 @@
         : 'أول قراءة في ' + esc(monthWord(s.cur))
       var rows = ids.map(function (a) {
         var v = s.now[a]
-        return '<div class="prow">' + logo(s.A[a].platform) + '<span class="tw"><span class="tr"><i style="background:#d8b14b;width:' + ((v || 0) / mx * 100).toFixed(1) + '%"></i></span></span><b>' + (v != null ? num(v) : '<span class="no">—</span>') + '</b></div>'
+        return '<div class="prow">' + logo(s.A[a].platform) + '<span class="tw"><span class="tr"><i class="gold" style="width:' + ((v || 0) / mx * 100).toFixed(1) + '%"></i></span></span><b>' + (v != null ? num(v) : '<span class="no">—</span>') + '</b></div>'
       }).join('')
       return '<div class="card sc"><div class="bhd"><img src="../brands/' + sc[0] + '.webp" alt=""><div><b>' + sc[1] + '</b><span>' + esc(sc[2]) + ' · ' + ids.length + (ids.length > 2 && ids.length < 11 ? ' حسابات' : ' حساب') + '</span></div></div>' +
         '<div class="btot">' + num(total) + '</div><p class="bchg">' + change + '</p><div class="plist">' + rows + '</div><p class="bshare" data-total="' + total + '"></p></div>'
@@ -519,75 +541,114 @@
   }
 
   /* ------------------------------------------------------------ 5 · WhatsApp channels */
+  // سطر لكل فرع (طلب مدير المنصة): مشتركو كل قنوات الفرع هذا الشهر، وبجانبهم طلابه الحاليون في آخر سحب، والنسبة بينهما.
+  // الفرع قد يكون أكثر من صف في تقرير الطلاب: «أندلس أبها الأهلية» و«أندلس أبها العالمية» لقناة أبها الواحدة،
+  // وقناتا الشاطئ لكل منهما صفها: «أندلس الشاطئ عالمية» و«أندلس الشاطئ موهبة».
+  var WA_ROWS = { 'shatee-intl': ['الشاطئ', /^عالمي/], 'shatee-gifted': ['الشاطئ', /^(موهب|موهوب|للموهوب)/] }
+  var WA_SPLIT = /^(ال)?(اهلي|عالمي)|^(بنين|بنات)/ // a branch the report splits by school track or by gender
+  function nk(s) { return String(s || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/[ىئ]/g, 'ي').replace(/ء/g, '').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim() }
+  /** the rows of the latest pull that a branch's channels count against */
+  function waRows(slug, rows) {
+    var spec = WA_ROWS[slug], base = nk(spec ? spec[0] : BRANCH[slug]), rx = spec ? spec[1] : WA_SPLIT, out = []
+    if (base) rows.forEach(function (r, i) {
+      var n = nk(short(r.name))
+      if (n === base || (n.indexOf(base + ' ') === 0 && rx.test(n.slice(base.length + 1)))) out.push(i)
+    })
+    return out
+  }
+  /** «الزهراء بنات جدة» under «الزهراء» → «بنات» (the city is dropped) */
+  function waPart(name, label) {
+    var w = String(name).replace(/\s+جد[ةه]$/, '').trim().split(/\s+/), lw = nk(label).split(' '), i = 0
+    while (i < lw.length && i < w.length && nk(w[i]) === lw[i]) i++
+    return (i === lw.length && i < w.length ? w.slice(i) : w).join(' ')
+  }
+  /** one line per branch: all its channels (the Zahra boys and girls, Rawdah and its little Andalus) against all its rows in the pull */
+  function waGroups(s, ids) {
+    var rows = (data.counts && data.counts.branches) || [], up = {}
+    var find = function (x) { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x] } return x }
+    var join = function (a, b) { if (up[a] == null) up[a] = a; if (up[b] == null) up[b] = b; a = find(a); b = find(b); if (a !== b) up[b] = a }
+    ids.forEach(function (a) {
+      var o = s.A[a].owner
+      if (!o || o === 'company') { join('c' + a, 'c' + a); return }
+      join('c' + a, 's' + o)
+      waRows(o, rows).forEach(function (i) { join('c' + a, 'r' + i) })
+    })
+    var G = {}, list = [], free = []
+    ids.forEach(function (a) {
+      var k = find('c' + a), g = G[k], o = s.A[a].owner
+      if (!g) { g = G[k] = { ids: [], rows: [], slugs: [], subs: 0, delta: null, company: o === 'company' }; list.push(g) }
+      g.ids.push(a)
+      g.subs += s.now[a]
+      if (o && g.slugs.indexOf(o) < 0) g.slugs.push(o)
+      if (s.before[a] != null) g.delta = (g.delta || 0) + s.now[a] - s.before[a]
+    })
+    rows.forEach(function (r, i) { var g = up['r' + i] != null ? G[find('r' + i)] : null; if (g) g.rows.push(r); else free.push(r) })
+    list.forEach(function (g) {
+      var one = g.slugs.length === 1 && !g.company ? BRANCH[g.slugs[0]] : null
+      g.label = g.company ? 'الشركة' : one || (g.rows.length === 1 ? short(g.rows[0].name) : g.ids.map(function (a) { return s.A[a].name }).join(' و'))
+      g.students = g.rows.length ? g.rows.reduce(function (t, r) { return t + (r.current || 0) }, 0) : null
+      g.ratio = g.students > 0 ? g.subs / g.students : null
+      var parts = []
+      if (g.ids.length > 1) parts.push(g.ids.slice().sort(function (a, b) { return s.now[b] - s.now[a] }).map(function (a) { return esc(waPart(s.A[a].name, g.label)) + ' ' + num(s.now[a]) }).join(' · '))
+      if (g.rows.length > 1) parts.push('الطلاب: ' + g.rows.map(function (r) { return esc(waPart(short(r.name), g.label)) + ' ' + num(r.current || 0) }).join(' · '))
+      if (g.company) parts.push('لا طلاب لقناة الشركة')
+      g.sub = parts.join(' — ')
+    })
+    return { list: list, free: free }
+  }
   function view5() {
     var s = socialMonth(function (a) { return a.platform === 'whatsapp' })
     var ids = s.ids.filter(function (a) { return s.now[a] != null })
     if (!s.cur || !ids.length) return empty('لا توجد قراءات للقنوات بعد', 'تُسجَّل أعداد المشتركين شهريًا في صفحة قنوات الواتساب.')
     ids.sort(function (a, b) { return s.now[b] - s.now[a] })
     var total = ids.reduce(function (t, a) { return t + s.now[a] }, 0)
-    var both = ids.filter(function (a) { return s.before[a] != null })
+    var both = ids.filter(function (a) { return s.before[a] != null }), hasPrev = !!(s.prev && both.length)
     var dl = both.reduce(function (t, a) { return t + s.now[a] - s.before[a] }, 0)
     var up = both.filter(function (a) { return s.now[a] > s.before[a] }).length, down = both.filter(function (a) { return s.now[a] < s.before[a] }).length
     var company = ids.filter(function (a) { return s.A[a].owner === 'company' }).length
-    var mx = s.now[ids[0]] || 1
-    var row = function (a) {
-      var d = s.before[a] != null ? s.now[a] - s.before[a] : null
-      var chip = d === null ? '<span class="dlt no">جديدة</span>' : '<span class="dlt ' + (d > 0 ? 'up' : d < 0 ? 'dn' : 'no') + '">' + L((d > 0 ? '+' : d < 0 ? '−' : '') + num(Math.abs(d))) + '</span>'
-      return '<div class="wrow"><span class="n">' + esc(s.A[a].name) + '</span><span class="tw"><span class="tr"><i style="background:#25D366;width:' + (s.now[a] / mx * 100).toFixed(1) + '%"></i></span></span><b>' + num(s.now[a]) + '</b>' + chip + '</div>'
+    var prevW = hasPrev ? monthWord(s.prev) : ''
+    var W = waGroups(s, ids), G = W.list
+    var withR = G.filter(function (g) { return g.ratio !== null }), stu = withR.length > 0
+    var rank = function (g) { return g.ratio === null ? -1 : g.ratio }
+    G.sort(function (a, b) { return (stu ? rank(b) - rank(a) : 0) || b.subs - a.subs })
+    var rS = withR.reduce(function (t, g) { return t + g.subs }, 0), rT = withR.reduce(function (t, g) { return t + g.students }, 0)
+    var top = Math.min(Math.max(max(withR.map(function (g) { return g.ratio })), 1), 2), mx = max(G.map(function (g) { return g.subs })) || 1
+    var row = function (g) {
+      var d = g.delta
+      var dlt = !hasPrev ? '' : d === null ? '<span class="dlt no">جديدة</span>' : '<span class="dlt ' + (d > 0 ? 'up' : d < 0 ? 'dn' : 'no') + '">' + L((d > 0 ? '+' : d < 0 ? '−' : '') + num(Math.abs(d))) + '</span>'
+      var name = '<span class="n"><b>' + esc(g.label) + '</b>' + (g.sub ? '<small>' + g.sub + '</small>' : '') + '</span>'
+      if (!stu) return '<div class="wr">' + name + '<span class="tw"><span class="tr"><i class="wa" style="width:' + (g.subs / mx * 100).toFixed(1) + '%"></i></span></span><span class="v">' + num(g.subs) + '</span>' + dlt + '</div>'
+      var bar = g.ratio === null ? '' : '<span class="ibar"><i class="wa" style="width:' + Math.max(Math.min(g.ratio / top, 1) * 100, 1).toFixed(1) + '%"></i><em style="right:' + (100 / top).toFixed(1) + '%"></em></span>'
+      return '<div class="wr">' + name + '<span class="tw">' + bar + '</span>' +
+        '<b class="rt">' + (g.ratio === null ? '<span class="g-none">—</span>' : L(Math.round(g.ratio * 100) + '%')) + '</b>' +
+        '<span class="v">' + num(g.subs) + '</span><span class="v">' + (g.students === null ? '<span class="g-none">—</span>' : num(g.students)) + '</span>' + dlt + '</div>'
     }
-    var half = Math.ceil(ids.length / 2)
-    var kpis = '<section class="kpis k5">' +
-      '<div class="k hero"><span>إجمالي المشتركين</span><b>' + num(total) + '</b><small>' + ids.length + ' قناة' + (company ? ': ' + (ids.length - company) + ' للفروع و' + (company === 1 ? 'قناة' : company + ' قنوات') + ' للشركة' : '') + ' · ' + esc(fmtMonth(s.cur)) + '</small></div>' +
-      (s.prev && both.length ? '<div class="k"><span>الفرق عن ' + esc(monthWord(s.prev)) + '</span><b class="' + (dl >= 0 ? 'pos' : 'neg') + '">' + L((dl >= 0 ? '+' : '−') + num(Math.abs(dl))) + '</b><small>على ' + both.length + ' قناة لها قراءة في الشهرين</small></div>' +
-        '<div class="k"><span>قنوات زادت / تراجعت</span><b><span class="pos">' + up + '</span><span class="sep">/</span><span class="neg">' + down + '</span></b><small>مقارنة بقراءة ' + esc(monthWord(s.prev)) + '</small></div>' : '') +
+    var head = '<div class="wr wh"><span class="n">الفرع</span><span class="tw"></span>' +
+      (stu ? '<b class="rt">النسبة</b><span class="v">المشتركون</span><span class="v">الطلاب</span>' : '<span class="v">المشتركون</span>') +
+      (hasPrev ? '<span class="dlt">عن ' + esc(prevW) + '</span>' : '') + '</div>'
+    var half = Math.ceil(G.length / 2)
+    var col = function (list) {
+      var pad = ''
+      for (var i = list.length; i < half; i++) pad += '<div class="wr pad"></div>'
+      return '<div class="wcol">' + head + '<div class="wrs">' + list.map(row).join('') + pad + '</div></div>'
+    }
+    var why = myRole === 'editor' && !data.counts ? 'أعداد الطلاب والنسبة إليها تظهر بحساب مدير المنصة وحساب «شاشة عرض»'
+      : !data.counts ? 'النسبة إلى الطلاب تظهر بعد رفع سحب أعداد الطلاب في المنصة' : 'لم تُطابَق أي قناة مع فرع في تقرير أعداد الطلاب'
+    var title = stu
+      ? '<h2>الفروع: المشتركون إلى الطلاب <span>كل قنوات الفرع ÷ طلابه الحاليون في سحب ' + esc(fmtDate(data.counts.date)) + ' · من الأعلى نسبة · العلامة الذهبية = مشترك لكل طالب</span></h2>'
+      : '<h2>القنوات حسب الفرع <span>المشتركون' + (hasPrev ? ' · الفرق عن ' + esc(prevW) : '') + ' · ' + why + '</span></h2>'
+    var notes = []
+    if (stu && W.free.length) notes.push('بلا قناة مسجّلة في المنصة: ' + W.free.map(function (r) { return esc(short(r.name)) + ' (' + cnt(r.current || 0, 'طالب واحد', 'طالبان', 'طلاب', 'طالبًا') + ')' }).join('، '))
+    var lost = stu ? G.filter(function (g) { return !g.company && g.students === null }) : []
+    if (lost.length) notes.push('ليست في تقرير أعداد الطلاب: ' + lost.map(function (g) { return esc(g.label) }).join('، '))
+    var kpis = '<section class="kpis">' +
+      '<div class="k hero"><span>إجمالي المشتركين</span><b>' + num(total) + '</b><small>' + cnt(ids.length, 'قناة واحدة', 'قناتان', 'قنوات', 'قناة') + (company ? ': ' + (ids.length - company) + ' للفروع و' + (company === 1 ? 'قناة' : company + ' قنوات') + ' للشركة' : '') + '</small></div>' +
+      (hasPrev ? '<div class="k"><span>الفرق عن ' + esc(prevW) + '</span><b class="' + (dl >= 0 ? 'pos' : 'neg') + '">' + L((dl >= 0 ? '+' : '−') + num(Math.abs(dl))) + '</b><small>على ' + both.length + ' قناة لها قراءة في الشهرين</small></div>' +
+        '<div class="k"><span>قنوات زادت / تراجعت</span><b><span class="pos">' + up + '</span><span class="sep">/</span><span class="neg">' + down + '</span></b><small>مقارنة بقراءة ' + esc(prevW) + '</small></div>' : '') +
+      (stu ? '<div class="k"><span>المشتركون إلى الطلاب</span><b>' + L(Math.round(rS / rT * 100) + '%') + '</b><small>' + num(rS) + ' ÷ ' + num(rT) + ' طالبًا</small></div>' : '') +
       '<div class="k"><span>أكبر قناة</span><b>' + num(s.now[ids[0]]) + '</b><small>' + esc(s.A[ids[0]].name) + '</small></div></section>'
-    return header() + kpis +
-      '<section class="body b5"><div class="w2"><div class="card"><h2>القنوات <span>المشتركون · الفرق عن ' + esc(s.prev ? monthWord(s.prev) : 'الشهر السابق') + '</span></h2><div class="bars">' + ids.slice(0, half).map(row).join('') + '</div></div>' +
-      '<div class="card"><h2>&nbsp;</h2><div class="bars">' + ids.slice(half).map(row).join('') + '</div></div></div>' + ratioCard(s, ids) + '</section>'
-  }
-
-  /* 5 · the third row: each branch's subscribers against its students (طلب مدير المنصة) */
-  // قنوات الفرع إلى اسمه في تقرير أعداد الطلاب: قناتا الشاطئ (العالمية وموهبة) لفرع «الشاطئ» الواحد في التقرير
-  var WA_STUDENTS = { 'shatee-intl': 'الشاطئ', 'shatee-gifted': 'الشاطئ' }
-  function nk(s) { return String(s || '').replace(/[أإآ]/g, 'ا').replace(/[ىئ]/g, 'ي').replace(/ء/g, '').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim() }
-  /** subscribers of all a branch's channels this month ÷ its current students in the latest pull; company channels have no students */
-  function waRatio(s, ids) {
-    var c = data.counts
-    if (!c) return null
-    var stu = {}
-    c.branches.forEach(function (b) { stu[nk(short(b.name))] = { name: short(b.name), students: b.current } })
-    var by = {}, out = {}
-    ids.forEach(function (a) {
-      var acc = s.A[a]
-      if (!acc.owner || acc.owner === 'company') return
-      var name = WA_STUDENTS[acc.owner] || BRANCH[acc.owner] || acc.owner
-      var st = stu[nk(name)]
-      if (!st || !(st.students > 0)) { out[name] = 1; return }
-      var e = by[st.name] || (by[st.name] = { name: st.name, students: st.students, subs: 0, channels: 0 })
-      e.subs += s.now[a]
-      e.channels++
-    })
-    var list = Object.keys(by).map(function (k) { var e = by[k]; e.ratio = e.subs / e.students; return e })
-    list.sort(function (a, b) { return b.ratio - a.ratio })
-    return { list: list, out: Object.keys(out), date: c.date }
-  }
-  function ratioCard(s, ids) {
-    var rt = waRatio(s, ids)
-    var title = '<h2>المشتركون إلى عدد الطلاب'
-    if (!rt || !rt.list.length)
-      return '<div class="card rto off">' + title + ' <span>' + (myRole === 'editor' && !data.counts ? 'تظهر بحساب مدير المنصة وحساب «شاشة عرض»، لأن أعداد الطلاب لهما فقط' : 'تظهر بعد رفع سحب أعداد الطلاب في المنصة') + '</span></h2></div>'
-    var top = Math.max(max(rt.list.map(function (e) { return e.ratio })), 1), H = 118
-    var h = function (r) { return Math.max(Math.round(r / top * H), 3) }
-    var cols = rt.list.map(function (e) {
-      return '<div class="rc"><b>' + L(Math.round(e.ratio * 100) + '%') + '</b><i style="height:' + h(e.ratio) + 'px"></i></div>'
-    }).join('')
-    var names = rt.list.map(function (e) {
-      return '<div><b>' + esc(e.name) + '</b><small>' + L(num(e.subs) + ' ÷ ' + num(e.students)) + '</small></div>'
-    }).join('')
-    return '<div class="card rto">' + title + ' <span>كل قنوات الفرع ÷ طلابه الحاليون · المشتركون ' + esc(fmtMonth(s.cur)) + ' والطلاب سحب ' + esc(fmtDate(rt.date)) + '</span></h2>' +
-      '<div class="rch"><em class="r100" style="bottom:' + h(1) + 'px"><span><b>' + L('100%') + '</b><br>مشترك لكل طالب</span></em>' + cols + '</div>' +
-      '<div class="rnm">' + names + '</div>' +
-      (rt.out.length ? '<p class="rno">' + esc(rt.out.join('، ')) + ': ليس في تقرير أعداد الطلاب</p>' : '') + '</div>'
+    return header() + kpis + '<section class="body b5"><div class="card wa">' + title + '<div class="wcols">' + col(G.slice(0, half)) + col(G.slice(half)) + '</div>' +
+      (notes.length ? '<p class="note one">' + notes.join(' · ') + '</p>' : '') + '</div></section>'
   }
 
   /* ------------------------------------------------------------ 6 · السنترال: كل تحويلات الفروع */
@@ -628,6 +689,14 @@
   function pbxAdd(t, l) { t.att += l.attempts || 0; t.ans += l.answered || 0; t.un += l.unanswered || 0; t.vm += l.voicemail || 0; t.exts++ }
   function pbxRate(t) { return t.att ? t.ans / t.att : null }
   function pbxGrade(t) { var r = pbxRate(t); if (r === null) return 'none'; if (t.att < PBX_SMALL) return 'sm'; return r >= 0.7 ? 'ok' : r >= 0.5 ? 'warn' : 'bad' }
+  /** names joined by «، », at most n of them, then «و N أخرى» (every list on the screen has a cap) */
+  function few(names, n) { n = n || 4; return names.length > n ? names.slice(0, n - 1).join('، ') + ' و' + (names.length - n + 1) + ' أخرى' : names.join('، ') }
+  /** the one line under a hero number: «بلا خطة مقروءة: مكة، الرياض», or «12 فرعًا بلا خطة مقروءة» when the names would not fit
+      (fit = characters on one line of that card: about 56 with four cards in the row, 44 with five) */
+  function heroList(label, names, fit) {
+    var t = label + ': ' + names.join('، ')
+    return esc(t.length <= fit ? t : cnt(names.length, 'فرع واحد', 'فرعان', 'فروع', 'فرعًا') + ' ' + label)
+  }
   function cnt(n, one, two, few, many) { return n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? num(n) + ' ' + few : num(n) + ' ' + many }
   /** the month grouped like the portal's «الفروع» tab (src/lib/pbxBranches.ts branchView) */
   function pbxView(rep) {
@@ -792,7 +861,7 @@
     var causes = remCauses(R), repeated = causes.filter(function (c) { return c.branches >= 2 })
     var decide = causes.filter(function (c) { return c.branches >= 3 && c.counts.done === 0 })
     var kpis = '<section class="kpis">' +
-      '<div class="k hero"><span>فروع لها خطة مقروءة</span><b>' + read.length + of(plans.length) + '</b><small>' + (unread.length ? 'بلا خطة مقروءة: ' + esc(unread.map(function (p) { return p.name }).join('، ')) : 'كل الفروع لها خطة مقروءة') + '</small></div>' +
+      '<div class="k hero"><span>فروع لها خطة مقروءة</span><b>' + read.length + of(plans.length) + '</b><small>' + (unread.length ? heroList('بلا خطة مقروءة', unread.map(function (p) { return p.name }), 44) : 'كل الفروع لها خطة مقروءة') + '</small></div>' +
       '<div class="k"><span>صفوف منفّذة</span><b class="pos">' + num(all.done) + '</b><small>خانة «التنفيذ» محددة</small></div>' +
       '<div class="k"><span>صفوف غير منفّذة</span><b class="wrn">' + num(all.notDone) + '</b><small>فيها إجراءات والخانة غير محددة</small></div>' +
       '<div class="k"><span>صفوف بدون خطة</span><b class="' + (all.noPlan ? 'neg' : 'pos') + '">' + num(all.noPlan) + '</b><small>' + (all.noCheckbox ? 'و' + num(all.noCheckbox) + ' بدون خانة تنفيذ' : 'سبب أو مشكلة بلا إجراءات') + '</small></div>' +
@@ -907,7 +976,7 @@
   /* ------------------------------------------------------------ render and control */
   function footer() {
     var st = online ? 'آخر تحديث ' + timeFmt.format(lastOk || new Date()) : 'غير متصل · آخر تحديث ' + (lastOk ? timeFmt.format(lastOk) : '—')
-    return '<div class="hint"><span>' + (EMBED ? 'اختر العرض من القائمة أو بالأرقام ' : 'اختر العرض: <kbd>OK</kbd> يفتح القائمة، أو الأرقام ') + '<kbd>1</kbd>–<kbd>' + N + '</kbd> أو الأسهم <kbd>→</kbd><kbd>←</kbd></span>' +
+    return '<div class="hint"><span>' + (EMBED ? 'اختر العرض من القائمة أو بالأرقام ' : 'اختر العرض: <kbd>OK</kbd> يفتح القائمة، أو الأرقام ') + '<kbd>1</kbd>–<kbd>' + N + '</kbd> أو الأسهم <kbd>→</kbd><kbd>←</kbd> · <kbd>0</kbd> ' + (theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري') + '</span>' +
       '<span class="state' + (online ? '' : ' off') + '" id="state">' + esc(st) + '</span></div>'
   }
   function render() {
@@ -987,6 +1056,7 @@
     var v = el.getAttribute('data-v'), act = el.getAttribute('data-act')
     closeList()
     if (v) setView(+v)
+    else if (act === 'theme') setTheme(theme === 'light' ? 'dark' : 'light')
     else if (act === 'full') { var de = document.documentElement, f = de.requestFullscreen || de.webkitRequestFullscreen; if (f) f.call(de) }
     else if (act === 'out' && window.confirm('تسجيل خروج الشاشة؟')) { saveSession(null); data = EMPTY_DATA(); showLogin() }
   }
@@ -995,6 +1065,7 @@
     var k = e.key, code = e.keyCode
     var n = /^[1-9]$/.test(k) ? +k : KEYS[code]
     if (n) { e.preventDefault(); closeList(); setView(n); return }
+    if (k === '0' || code === 48 || code === 96) { e.preventDefault(); closeList(); setTheme(theme === 'light' ? 'dark' : 'light'); return }
     if (listOpen()) {
       if (k === 'ArrowDown' || code === 40) { e.preventDefault(); moveFocus(1); return }
       if (k === 'ArrowUp' || code === 38) { e.preventDefault(); moveFocus(-1); return }
@@ -1009,6 +1080,7 @@
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin || !e.data || e.data.type !== 'andalus-screen') return
     if (e.data.view) { closeList(); setView(+e.data.view) }
+    if (e.data.theme) setTheme(e.data.theme, true)
     if (e.data.refresh && started) poll()
   })
   function inside(el, cls) {
