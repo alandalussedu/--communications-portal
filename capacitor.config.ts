@@ -1,8 +1,9 @@
 import type { CapacitorConfig } from "@capacitor/cli"
 
 /**
- * The iOS app wraps the same build as the website (dist/). Data comes from
- * Supabase exactly as on the site; nothing secret lives in the app.
+ * The iOS and Android apps wrap the same build as the website (dist/). Data comes
+ * from Supabase exactly as on the site; nothing secret lives in the apps.
+ * Android build: `npx vite build --mode android && npx cap sync android` (see ANDROID_SETUP.md).
  */
 const config: CapacitorConfig = {
   appId: "sa.edu.andalus.portal",
@@ -14,7 +15,17 @@ const config: CapacitorConfig = {
     backgroundColor: "#212178",
     preferredContentMode: "mobile",
   },
+  android: {
+    backgroundColor: "#212178",
+    // the site is served from https://localhost inside the app; no plain http anywhere
+    allowMixedContent: false,
+  },
   plugins: {
+    // Android edge to edge: the page already pads with env(safe-area-inset-*) (viewport-fit=cover)
+    SystemBars: {
+      insetsHandling: "css",
+      initialViewportFitValueHint: "cover",
+    },
     SplashScreen: {
       launchShowDuration: 600,
       launchAutoHide: true,

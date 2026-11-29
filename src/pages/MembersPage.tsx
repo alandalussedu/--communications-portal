@@ -312,7 +312,7 @@ function PushForm({ onDone }: { onDone: () => void }) {
         if (res.error) return setError(res.error)
         const r = res.data!
         if (!r.devices) toast.message("لم يُرسل شيء", { description: "لا توجد أجهزة مسجلة لهؤلاء المستلمين بعد. تظهر الأجهزة بعد تثبيت التطبيق والسماح بالإشعارات." })
-        else toast.success(`أُرسل إلى ${r.sent} جهاز`, { description: `${r.reached} من ${r.members} مستخدمًا لديهم التطبيق${r.failed ? ` · تعذّر ${r.failed}` : ""}` })
+        else toast.success(`أُرسل إلى ${r.sent} جهاز`, { description: `${r.reached} من ${r.members} مستخدمًا لديهم التطبيق${r.failed ? ` · تعذّر ${r.failed}` : ""}${r.skipped ? ` · ${r.skipped} جهاز لم يُرسل إليه لأن مفاتيح منصّته غير مضافة بعد` : ""}` })
         onDone()
       }}
     >

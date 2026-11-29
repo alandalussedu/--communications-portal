@@ -233,7 +233,7 @@ export async function adminMembers<T = unknown>(req: AdminReq): Promise<{ data?:
 }
 
 export type PushReq = { title: string; body: string; audience: "all" | "team" | "officers"; route?: string }
-export type PushResult = { members: number; devices: number; reached: number; sent: number; failed: number; removed: number }
+export type PushResult = { members: number; devices: number; reached: number; sent: number; failed: number; skipped?: number; removed: number }
 
 /** Calls the send-push function (owners only; the function checks). */
 export async function sendPush(req: PushReq): Promise<{ data?: PushResult; error?: string }> {

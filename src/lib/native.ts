@@ -1,12 +1,16 @@
 /**
- * The bridge to the iOS app (Capacitor). On the website every function here is
- * a no-op or falls back to the browser, so pages can call them freely.
+ * The bridge to the iOS and Android apps (Capacitor). On the website every function
+ * here is a no-op or falls back to the browser, so pages can call them freely.
  *
- *  - Face ID: after a password sign-in the member may keep the phone and
- *    password in the iPhone Keychain, readable only after Face ID / Touch ID.
+ *  - Biometrics: after a password sign-in the member may keep the phone and
+ *    password in the iPhone Keychain / Android Keystore, readable only after
+ *    Face ID, Touch ID or the fingerprint.
  *  - Push: the device token is saved in Supabase (`push_tokens`, own rows only)
- *    and the `send-push` function sends through Apple (APNs).
- *  - Share: the iOS share sheet for library links.
+ *    and the `send-push` function sends through Apple (APNs) or Firebase (FCM).
+ *    On Android it stays off until Firebase is set up (VITE_ANDROID_PUSH=on in
+ *    .env.android): without google-services.json registering would crash the app.
+ *  - Share: the system share sheet for library links.
+ *  - Android back button: closes an open dialog, else goes back, else leaves the app.
  */
 import { Capacitor } from "@capacitor/core"
 import { App } from "@capacitor/app"
@@ -19,6 +23,9 @@ import { onBeforeSignOut, supabase, signIn } from "./backend"
 
 export const isNative = () => Capacitor.isNativePlatform()
 export const nativePlatform = () => Capacitor.getPlatform() // "ios" | "android" | "web"
+const pushReady = () => isNative() && (nativePlatform() !== "android" || import.meta.env.VITE_ANDROID_PUSH === "on")
+/** The Android channel the notifications arrive on (send-push names the same id). */
+const CHANNEL = "portal"
 
 /** Keychain entry name. Kept stable: changing it forgets every saved Face ID sign-in. */
 const KEYCHAIN = "sa.edu.andalus.portal.login"
@@ -39,6 +46,19 @@ export function startNative(go: (hash: string) => void) {
   }).catch(() => {})
   // coming back to the app: refresh the session so data reloads with a valid token
   App.addListener("resume", () => void supabase()?.auth.getSession()).catch(() => {})
+  if (nativePlatform() === "android") {
+    App.addListener("backButton", ({ canGoBack }) => {
+      // an open dialog or sheet closes first, as Escape does on the website
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        return
+      }
+      if (canGoBack && location.hash && location.hash !== "#" && location.hash !== "#overview") history.back()
+      else App.minimizeApp().catch(() => {})
+    }).catch(() => {})
+    if (pushReady())
+      PushNotifications.createChannel({ id: CHANNEL, name: "إشعارات البوابة", description: "إشعارات إدارة التواصل المؤسسي", importance: 4, visibility: 1 }).catch(() => {})
+  }
 }
 
 /* ------------------------------------------------------------ Face ID / Touch ID */
@@ -48,7 +68,9 @@ export async function biometry(): Promise<Biometry> {
   if (!isNative()) return { available: false, label: "" }
   try {
     const r = await NativeBiometric.isAvailable()
-    const label = r.biometryType === BiometryType.TOUCH_ID ? "بصمة الإصبع" : "بصمة الوجه"
+    const t = r.biometryType
+    const label =
+      t === BiometryType.TOUCH_ID || t === BiometryType.FINGERPRINT ? "بصمة الإصبع" : t === BiometryType.FACE_ID || t === BiometryType.FACE_AUTHENTICATION ? "بصمة الوجه" : "البصمة"
     return { available: r.isAvailable, label }
   } catch {
     return { available: false, label: "" }
@@ -84,7 +106,7 @@ export async function forgetBiometricLogin() {
   await NativeBiometric.deleteCredentials({ server: KEYCHAIN }).catch(() => {})
 }
 
-/** Face ID, then the normal sign-in with the saved phone and password. Returns an error message or null. */
+/** Face ID or the fingerprint, then the normal sign-in with the saved phone and password. Returns an error message or null. */
 export async function biometricSignIn(): Promise<string | null> {
   try {
     const c = await NativeBiometric.getSecureCredentials({ server: KEYCHAIN, reason: "الدخول إلى بوابة التواصل المؤسسي" })
@@ -117,7 +139,7 @@ const readToken = () => {
 
 /** Asks once for permission, then saves this device's token for the signed-in member. */
 export async function enablePush(userId: string): Promise<void> {
-  if (!isNative() || pushUser === userId) return
+  if (!pushReady() || pushUser === userId) return
   pushUser = userId
   try {
     let p = await PushNotifications.checkPermissions()
@@ -142,7 +164,7 @@ export async function enablePush(userId: string): Promise<void> {
 
 /** On sign-out this device stops receiving the member's notifications. */
 export async function disablePush(): Promise<void> {
-  if (!isNative()) return
+  if (!pushReady()) return
   pushUser = null
   try {
     const sb = supabase(), token = readToken()

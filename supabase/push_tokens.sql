@@ -1,5 +1,5 @@
--- شغّل هذا مرة واحدة في Supabase → SQL Editor (جدول أجهزة الإشعارات لتطبيق iOS).
--- ---------------------------------------------------------------- push notifications (iOS app)
+-- شغّل هذا مرة واحدة في Supabase → SQL Editor (جدول أجهزة الإشعارات لتطبيقي iOS وأندرويد).
+-- ---------------------------------------------------------------- push notifications (iOS and Android apps; platform = 'ios' | 'android')
 -- One row per device. A member reads, adds and removes only their own devices;
 -- the send-push function (service role) reads them all to send.
 create table if not exists public.push_tokens (

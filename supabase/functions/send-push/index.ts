@@ -1,8 +1,11 @@
-// send-push: sends a notification to the iOS app through Apple (APNs).
-// Only an active owner may call it. Recipients: everyone, the management team
-// (editors and owners), or the communication officers (viewers).
+// send-push: sends a notification to the apps, iOS through Apple (APNs) and Android
+// through Firebase Cloud Messaging (FCM HTTP v1). Only an active owner may call it.
+// Recipients: everyone, the management team (editors and owners), or the communication
+// officers (viewers). Each device goes to its own service by push_tokens.platform; a
+// platform whose secrets are not set yet is skipped (reported as «skipped»).
 // Secrets (set in Supabase → Edge Functions → Secrets, never in the repository):
-//   APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY (the .p8 file's text), APNS_BUNDLE_ID
+//   iOS:     APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY (the .p8 file's text), APNS_BUNDLE_ID
+//   Android: FCM_SERVICE_ACCOUNT (the Firebase service account's JSON file, whole)
 import { createClient } from "npm:@supabase/supabase-js@2"
 
 const cors = {
@@ -59,11 +62,63 @@ async function sendOne(token: string, payload: string): Promise<"ok" | "gone" | 
   return "gone"
 }
 
+/* ------------------------------------------------------------ FCM (Android): OAuth token from the service account (RS256 JWT), reused 50 minutes */
+type ServiceAccount = { project_id: string; client_email: string; private_key: string }
+const serviceAccount = (): ServiceAccount | null => {
+  try {
+    const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT") ?? "")
+    return sa?.project_id && sa?.client_email && sa?.private_key ? sa : null
+  } catch {
+    return null
+  }
+}
+let fcmCached: { token: string; at: number } | null = null
+async function fcmToken(sa: ServiceAccount): Promise<string> {
+  if (fcmCached && Date.now() - fcmCached.at < 50 * 60 * 1000) return fcmCached.token
+  const der = Uint8Array.from(atob(sa.private_key.replace(/\\n/g, "\n").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0))
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"])
+  const now = Math.floor(Date.now() / 1000)
+  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))
+  const claims = b64url(JSON.stringify({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }))
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${head}.${claims}`))
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${head}.${claims}.${b64url(sig)}` }),
+  })
+  const j = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string }
+  if (!j.access_token) throw new Error(`fcm auth: ${j.error ?? res.status}`)
+  fcmCached = { token: j.access_token, at: Date.now() }
+  return fcmCached.token
+}
+/** The channel id is the one the app creates (CHANNEL in src/lib/native.ts). */
+async function sendFcm(sa: ServiceAccount, token: string, title: string, body: string, route: string | null): Promise<"ok" | "gone" | "failed"> {
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${await fcmToken(sa)}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      message: {
+        token,
+        notification: { title, body },
+        data: route ? { route } : {},
+        android: { priority: "HIGH", notification: { channel_id: "portal", sound: "default" } },
+      },
+    }),
+  })
+  if (res.ok) return "ok"
+  const err = ((await res.json().catch(() => ({}))) as { error?: { status?: string; details?: { errorCode?: string }[] } }).error
+  const code = err?.details?.find((d) => d.errorCode)?.errorCode ?? err?.status ?? ""
+  if (res.status === 404 || code === "UNREGISTERED" || code === "INVALID_ARGUMENT") return "gone"
+  console.error("fcm", res.status, code)
+  return "failed"
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors })
   if (req.method !== "POST") return fail("method not allowed", 405)
-  for (const k of ["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_PRIVATE_KEY", "APNS_BUNDLE_ID"])
-    if (!Deno.env.get(k)) return fail("الإشعارات غير مهيأة بعد: مفتاح Apple غير مضاف في إعدادات الخادم.", 503)
+  const apnsReady = ["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_PRIVATE_KEY", "APNS_BUNDLE_ID"].every((k) => !!Deno.env.get(k))
+  const sa = serviceAccount()
+  if (!apnsReady && !sa) return fail("الإشعارات غير مهيأة بعد: مفاتيح Apple وFirebase غير مضافة في إعدادات الخادم.", 503)
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } })
   const auth = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "")
@@ -88,18 +143,23 @@ Deno.serve(async (req) => {
   const { data: members } = await admin.from("members").select("user_id").eq("active", true).in("role", roles)
   const ids = (members ?? []).map((m) => m.user_id)
   if (!ids.length) return json({ members: 0, devices: 0, sent: 0, failed: 0 })
-  const { data: tokens } = await admin.from("push_tokens").select("token, user_id").in("user_id", ids)
+  const { data: tokens } = await admin.from("push_tokens").select("token, user_id, platform").in("user_id", ids)
 
   const payload = JSON.stringify({ aps: { alert: { title, body: text }, sound: "default" }, ...(route ? { route } : {}) })
-  let sent = 0, failed = 0
+  let sent = 0, failed = 0, skipped = 0
   const gone: string[] = []
   for (const t of tokens ?? []) {
-    const r = await sendOne(t.token, payload)
+    const android = t.platform === "android"
+    if (android ? !sa : !apnsReady) {
+      skipped++
+      continue
+    }
+    const r = android ? await sendFcm(sa!, t.token, title, text, route) : await sendOne(t.token, payload)
     if (r === "ok") sent++
     else if (r === "gone") gone.push(t.token)
     else failed++
   }
   if (gone.length) await admin.from("push_tokens").delete().in("token", gone)
   const reached = new Set((tokens ?? []).filter((t) => !gone.includes(t.token)).map((t) => t.user_id)).size
-  return json({ members: ids.length, devices: (tokens ?? []).length, reached, sent, failed, removed: gone.length })
+  return json({ members: ids.length, devices: (tokens ?? []).length, reached, sent, failed, skipped, removed: gone.length })
 })
