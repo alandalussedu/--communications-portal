@@ -327,8 +327,11 @@ export type ComplaintReport = {
   title: string
   fileName: string
   fileSize: number
+  /** Word: the file's text and tables in order. PDF: empty, the page shows the file's own pages. */
   blocks: ComplaintBlock[]
   uploadedAt: string
+  /** absent for Word files */
+  format?: "pdf"
 }
 
 /* ------------------------------------------------------------ remedial plans (read from the branch Google Sheets) */

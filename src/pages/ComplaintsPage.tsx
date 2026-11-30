@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowRight, Download, FileText, Loader2, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { useStore } from "@/data/store"
 import type { Branch, ComplaintBlock, ComplaintReport } from "@/data/types"
 import { branchNameFrom, monthFrom, monthLabel, readDocx } from "@/lib/docx"
 import { readComplaintFile } from "@/lib/backend"
+import { openPdf, pdfFirstPageText } from "@/lib/pdf"
 import { SAVE_ERROR, useDownloads } from "@/lib/downloads"
 import { normalize } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -13,14 +14,25 @@ import { PageHeader, Panel } from "@/components/common"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 
 /**
- * «الشكاوى»: each branch's monthly complaint report, shown exactly as its Word
- * file has it (same text, same tables, same order). Nothing is summed, charted
- * or classified here. A branch without a file for the month has no complaints.
+ * «الشكاوى»: each branch's monthly complaint report, shown exactly as its file has it:
+ * a Word file as its text and tables in their order, a PDF file as its own pages.
+ * Nothing is summed, charted or classified here. A branch without a file for the month has no complaints.
  */
 
 /** File names that differ from the platform's branch name. Confirmed by the platform owner. */
 const ALIASES: Record<string, string> = { [normalize("الموهوبين")]: "shatee-gifted" }
 const MAX_BYTES = 2 * 1024 * 1024
+const MAX_PDF_BYTES = 4 * 1024 * 1024
+const isPdf = (f: { name: string; type?: string }) => /\.pdf$/i.test(f.name) || f.type === "application/pdf"
+
+/** a branch named in a free text (a PDF's first page or a file name), only when exactly one branch matches */
+function branchIn(text: string, branches: Branch[]): string {
+  const t = normalize(text)
+  for (const [alias, slug] of Object.entries(ALIASES)) if (t.includes(alias)) return slug
+  const hits = branches.filter((b) => t.includes(normalize(b.name)))
+  const best = hits.filter((b) => !hits.some((o) => o !== b && normalize(o.name).includes(normalize(b.name))))
+  return best.length === 1 ? best[0].slug : ""
+}
 
 function matchBranch(name: string | null, branches: Branch[]): string {
   if (!name) return ""
@@ -197,6 +209,7 @@ function ReportView({ report, branchName }: { report: ComplaintReport; branchNam
   const downloads = useDownloads()
   const [busy, setBusy] = useState<"" | "dl" | "del">("")
   // the file's own title heads the report; the rest follows in the file's order
+  const pdf = report.format === "pdf"
   const titleIdx = report.blocks.findIndex((b) => b.t === "p" && b.style === "title")
   const rest = report.blocks.filter((_, i) => i !== titleIdx)
 
@@ -219,7 +232,7 @@ function ReportView({ report, branchName }: { report: ComplaintReport; branchNam
     <Panel className="p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
         <div className="min-w-0">
-          <h2 className="whitespace-pre-line text-[21px] font-extrabold leading-snug">{titleIdx >= 0 ? (report.blocks[titleIdx] as { text: string }).text : branchName}</h2>
+          <h2 className="whitespace-pre-line text-[21px] font-extrabold leading-snug">{titleIdx >= 0 ? (report.blocks[titleIdx] as { text: string }).text : pdf ? `تقرير شكاوى ${branchName} · ${monthLabel(report.month)}` : branchName}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted-foreground" dir="ltr" style={{ justifyContent: "flex-end" }}>
             {report.fileName}
             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -248,15 +261,74 @@ function ReportView({ report, branchName }: { report: ComplaintReport; branchNam
           )}
         </div>
       </div>
-      {rest.map((b, i) => (
-        <Block key={i} b={b} />
-      ))}
+      {pdf ? <PdfPages id={report.id} /> : rest.map((b, i) => <Block key={i} b={b} />)}
     </Panel>
   )
 }
 
+/** the PDF's own pages, drawn to fit the panel (sharp on high-density screens) */
+function PdfPages({ id }: { id: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading")
+  const [pages, setPages] = useState(0)
+  useEffect(() => {
+    let dead = false
+    const host = box.current
+    if (!host) return
+    host.replaceChildren()
+    setState("loading")
+    ;(async () => {
+      try {
+        const f = await readComplaintFile(id)
+        if (!f) throw new Error("missing")
+        const doc = await openPdf(Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0)))
+        if (dead) return
+        setPages(doc.numPages)
+        const width = host.clientWidth || 800
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        for (let n = 1; n <= doc.numPages && !dead; n++) {
+          const page = await doc.getPage(n)
+          const base = page.getViewport({ scale: 1 })
+          const vp = page.getViewport({ scale: (width / base.width) * dpr })
+          const canvas = document.createElement("canvas")
+          canvas.width = Math.floor(vp.width)
+          canvas.height = Math.floor(vp.height)
+          canvas.className = "block h-auto w-full rounded-lg border bg-white"
+          canvas.setAttribute("role", "img")
+          canvas.setAttribute("aria-label", `الصفحة ${n} من ${doc.numPages}`)
+          const ctx = canvas.getContext("2d")
+          if (!ctx) throw new Error("canvas")
+          await page.render({ canvasContext: ctx, viewport: vp }).promise
+          if (dead) return
+          host.appendChild(canvas)
+          if (n === 1) setState("ready")
+        }
+        await doc.destroy()
+      } catch {
+        if (!dead) setState("failed")
+      }
+    })()
+    return () => {
+      dead = true
+    }
+  }, [id])
+  return (
+    <div className="mt-4">
+      {state === "loading" && (
+        <p className="flex items-center gap-2 py-6 text-[15px] text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          جارٍ عرض ملف PDF…
+        </p>
+      )}
+      {state === "failed" && <p className="py-6 text-[15px] text-bad">تعذّر عرض الملف هنا. نزّله من «تنزيل الملف الأصلي».</p>}
+      {state === "ready" && pages > 1 && <p className="mb-2 text-[13px] text-muted-foreground">{pages} صفحات كما في الملف</p>}
+      <div ref={box} className="space-y-3" />
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------ upload (editors) */
-type Row = { key: string; file: File; blocks?: ComplaintBlock[]; title?: string; branch: string; month: string; error?: string }
+type Row = { key: string; file: File; pdf?: boolean; blocks?: ComplaintBlock[]; title?: string; branch: string; month: string; error?: string }
 
 const toB64 = (f: File) =>
   new Promise<string>((res, rej) => {
@@ -279,8 +351,21 @@ function UploadForm({ branches, existing, onDone }: { branches: Branch[]; existi
     const next: Row[] = []
     for (const file of Array.from(files)) {
       const key = `${file.name}-${file.size}-${file.lastModified}`
+      if (isPdf(file)) {
+        if (file.size > MAX_PDF_BYTES) {
+          next.push({ key, file, branch: "", month: "", error: "ملف PDF أكبر من 4MB" })
+          continue
+        }
+        const text = await pdfFirstPageText(file)
+        if (text === null) {
+          next.push({ key, file, branch: "", month: "", error: "تعذّرت قراءة ملف PDF" })
+          continue
+        }
+        next.push({ key, file, pdf: true, blocks: [], branch: branchIn(`${text} ${file.name}`, branches), month: monthFrom(text, file.name) ?? "" })
+        continue
+      }
       if (!/\.docx$/i.test(file.name)) {
-        next.push({ key, file, branch: "", month: "", error: "ليس ملف Word بصيغة ‎.docx" })
+        next.push({ key, file, branch: "", month: "", error: "ليس ملف Word ‎(.docx) ولا PDF" })
         continue
       }
       if (file.size > MAX_BYTES) {
@@ -319,8 +404,8 @@ function UploadForm({ branches, existing, onDone }: { branches: Branch[]; existi
       const now = new Date().toISOString()
       const items = await Promise.all(
         ready.map(async (r) => ({
-          report: { id: `${r.branch}__${r.month}`, branch: r.branch, month: r.month, title: r.title ?? r.file.name, fileName: r.file.name, fileSize: r.file.size, blocks: r.blocks!, uploadedAt: now },
-          file: { name: r.file.name, type: r.file.type, b64: await toB64(r.file) },
+          report: { id: `${r.branch}__${r.month}`, branch: r.branch, month: r.month, title: r.title ?? r.file.name, fileName: r.file.name, fileSize: r.file.size, blocks: r.blocks!, uploadedAt: now, ...(r.pdf ? { format: "pdf" as const } : {}) },
+          file: { name: r.file.name, type: r.pdf ? "application/pdf" : r.file.type, b64: await toB64(r.file) },
         })),
       )
       if (await saveComplaintReports(items)) onDone(ready[0]?.month ?? null)
@@ -334,8 +419,8 @@ function UploadForm({ branches, existing, onDone }: { branches: Branch[]; existi
     <div className="mt-5 space-y-4">
       <label className={cn("flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-4 py-5 text-center text-[15px] text-muted-foreground hover:bg-accent/40", reading && "pointer-events-none opacity-60")}>
         {reading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" aria-hidden="true" />}
-        {reading ? "جارٍ قراءة الملفات…" : "اختر ملفات Word ‎(.docx) لتقارير الشكاوى، ويمكن اختيار عدة ملفات معًا"}
-        <input ref={input} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple className="sr-only" onChange={(e) => void pick(e.target.files)} />
+        {reading ? "جارٍ قراءة الملفات…" : "اختر ملفات Word ‎(.docx) أو PDF لتقارير الشكاوى، ويمكن اختيار عدة ملفات معًا"}
+        <input ref={input} type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple className="sr-only" onChange={(e) => void pick(e.target.files)} />
       </label>
 
       {rows.length > 0 && (
