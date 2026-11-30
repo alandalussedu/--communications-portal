@@ -17,6 +17,7 @@ import { CompetitorsPage } from "@/pages/CompetitorsPage"
 import { CalendarPage } from "@/pages/CalendarPage"
 import { MembersPage } from "@/pages/MembersPage"
 import { CsrPage } from "@/pages/CsrPage"
+import { JourneyPage } from "@/pages/JourneyPage"
 import { ComplaintsPage } from "@/pages/ComplaintsPage"
 import { PbxPage } from "@/pages/PbxPage"
 import { StudentsPage } from "@/pages/students/StudentsPage"
@@ -67,6 +68,8 @@ function Pages() {
       return <TransportPage key="transport" view={route.view} />
     case "csr":
       return <CsrPage key="csr" tab={route.tab} id={route.id} />
+    case "journey":
+      return <JourneyPage key="journey" id={route.id} />
     case "members":
       return <MembersPage key={nonce} />
     default:

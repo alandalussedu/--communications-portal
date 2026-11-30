@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import type { BranchContacts, CsrPlan, PbxBranchReport, PbxDirectory, PbxOfficer, PbxReport, StudentCounts, StudentTarget, AlertState, Branch, CalendarEvent, CollectionName, ComplaintReport, CsrInitiative, CsrPartner, Competitor, CompetitorsMeta, ConnectionState, FileItem, IndicatorKey, IndicatorSummary, Meta, RemedialFile, RemedialLogEntry, RemedialMonthly, RemedialRow, RemedialStage, RemedialSync, Settings, SocialAccount, SocialReading, StageSummary, SyncEvent } from "./types"
+import type { JourneyDoc, BranchContacts, CsrPlan, PbxBranchReport, PbxDirectory, PbxOfficer, PbxReport, StudentCounts, StudentTarget, AlertState, Branch, CalendarEvent, CollectionName, ComplaintReport, CsrInitiative, CsrPartner, Competitor, CompetitorsMeta, ConnectionState, FileItem, IndicatorKey, IndicatorSummary, Meta, RemedialFile, RemedialLogEntry, RemedialMonthly, RemedialRow, RemedialStage, RemedialSync, Settings, SocialAccount, SocialReading, StageSummary, SyncEvent } from "./types"
 import { buildLink } from "./links"
 import { cryptoAvailable, decryptDoc, encryptDoc, fromB64, importDataKey, isEncrypted, keyIdOf, unwrapKey, wrapKey, type VaultDoc } from "@/lib/vault"
 import { standalonePage } from "@/lib/runtime"
@@ -81,12 +81,14 @@ export type Data = {
   /** pulls (StudentCounts) and next-year targets (StudentTarget) share the owner-only collection */
   studentCounts: (StudentCounts | StudentTarget)[]
   csrPlans: CsrPlan[]
+  /** «رحلة العميل»: map points and situations, for signed-in members */
+  journey: JourneyDoc[]
   /** «دليل أرقام الفروع»: the settings document «contacts» (public) */
   contacts: BranchContacts | null
 }
 
-const EMPTY: Data = { branches: [], indicators: [], stages: [], files: [], meta: null, syncLog: [], settings: null, alertState: [], socialAccounts: [], socialReadings: [], remedialFiles: [], remedialStages: [], remedialRows: [], remedialMonthly: [], remedialLog: [], remedialSync: [], events: [], competitors: [], competitorsMeta: null, complaintReports: [], csrInitiatives: [], csrPartners: [], pbxOfficers: [], pbxReports: [], pbxBranchReports: [], pbxDirectory: null, csrPlans: [], studentCounts: [], contacts: null }
-const COLLECTIONS: CollectionName[] = ["branches", "indicators", "stages", "files", "meta", "syncLog", "settings", "alertState", "socialAccounts", "socialReadings", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "events", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts"]
+const EMPTY: Data = { branches: [], indicators: [], stages: [], files: [], meta: null, syncLog: [], settings: null, alertState: [], socialAccounts: [], socialReadings: [], remedialFiles: [], remedialStages: [], remedialRows: [], remedialMonthly: [], remedialLog: [], remedialSync: [], events: [], competitors: [], competitorsMeta: null, complaintReports: [], csrInitiatives: [], csrPartners: [], pbxOfficers: [], pbxReports: [], pbxBranchReports: [], pbxDirectory: null, csrPlans: [], studentCounts: [], journey: [], contacts: null }
+const COLLECTIONS: CollectionName[] = ["branches", "indicators", "stages", "files", "meta", "syncLog", "settings", "alertState", "socialAccounts", "socialReadings", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "events", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey"]
 const NONE_LOADED = Object.fromEntries(COLLECTIONS.map((c) => [c, false])) as Record<CollectionName, boolean>
 
 /**
@@ -94,7 +96,7 @@ const NONE_LOADED = Object.fromEntries(COLLECTIONS.map((c) => [c, false])) as Re
  * (`{ enc }`) and only become readable after the vault is opened. A document
  * still in plain form (before the move to encryption) passes through as is.
  */
-export const PROTECTED: CollectionName[] = ["branches", "indicators", "stages", "meta", "syncLog", "alertState", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts"]
+export const PROTECTED: CollectionName[] = ["branches", "indicators", "stages", "meta", "syncLog", "alertState", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey"]
 const PROTECTED_SET = new Set<CollectionName>(PROTECTED)
 
 export type VaultStatus = "loading" | "none" | "locked" | "unlocked" | "unsupported"
@@ -140,6 +142,8 @@ type Store = {
   saveCsrInitiative(i: CsrInitiative, ok?: string): Promise<boolean>
   deleteCsrInitiative(id: string): Promise<boolean>
   saveCsrPartner(p: CsrPartner, ok?: string): Promise<boolean>
+  saveJourney(docs: JourneyDoc[], ok?: string): Promise<boolean>
+  deleteJourney(ids: string[], ok?: string): Promise<boolean>
   deleteCsrPartner(id: string): Promise<boolean>
   savePbxReport(r: PbxReport): Promise<boolean>
   deletePbxReport(id: string): Promise<boolean>
@@ -575,6 +579,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [write, putProtected],
   )
   const deleteCsrPartner = useCallback((id: string) => write((db) => db.doc(`csrPartners/${id}`).delete(), "حُذفت الشراكة"), [write])
+  const saveJourney = useCallback(
+    (docs: JourneyDoc[], ok?: string) =>
+      write(async (db) => {
+        const now = new Date().toISOString()
+        for (const d of docs) {
+          const { id, ...body } = d
+          await putProtected(db, "journey", id, { ...body, updatedAt: now } as Record<string, unknown>)
+        }
+      }, ok ?? "حُفظ التعديل"),
+    [write, putProtected],
+  )
+  const deleteJourney = useCallback(
+    (ids: string[], ok?: string) =>
+      write(async (db) => {
+        for (const id of ids) await db.doc(`journey/${id}`).delete()
+      }, ok ?? "حُذف"),
+    [write],
+  )
   const savePbxReport = useCallback(
     (r: PbxReport) =>
       write(async (db) => {
@@ -769,6 +791,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       deleteCsrInitiative,
       saveCsrPartner,
       deleteCsrPartner,
+      saveJourney,
+      deleteJourney,
       savePbxReport,
       deletePbxReport,
       saveStudentCounts,
@@ -780,7 +804,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       vault,
       member,
     }),
-    [connection, loaded, allLoaded, data, lastSync, canEdit, snapshotAt, refresh, reconnect, saveBranchLinks, saveFile, deleteFile, saveSettings, markAlert, saveSocialAccount, deleteSocialAccount, saveSocialReadings, saveFileSections, saveEvent, deleteEvent, saveComplaintReports, deleteComplaintReport, saveCsrInitiative, deleteCsrInitiative, saveCsrPartner, deleteCsrPartner, savePbxReport, deletePbxReport, saveStudentCounts, deleteStudentCounts, saveStudentTarget, savePbxOfficers, savePbxUpload, deletePbxBranchReport, vault, member],
+    [connection, loaded, allLoaded, data, lastSync, canEdit, snapshotAt, refresh, reconnect, saveBranchLinks, saveFile, deleteFile, saveSettings, markAlert, saveSocialAccount, deleteSocialAccount, saveSocialReadings, saveFileSections, saveEvent, deleteEvent, saveComplaintReports, deleteComplaintReport, saveCsrInitiative, deleteCsrInitiative, saveCsrPartner, deleteCsrPartner, saveJourney, deleteJourney, savePbxReport, deletePbxReport, saveStudentCounts, deleteStudentCounts, saveStudentTarget, savePbxOfficers, savePbxUpload, deletePbxBranchReport, vault, member],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

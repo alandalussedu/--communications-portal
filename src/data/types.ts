@@ -205,7 +205,7 @@ export type Meta = {
   sources: SourceInfo[]
 }
 
-export type CollectionName = "branches" | "indicators" | "stages" | "files" | "meta" | "syncLog" | "settings" | "alertState" | "socialAccounts" | "socialReadings" | "remedialFiles" | "remedialStages" | "remedialRows" | "remedialMonthly" | "remedialLog" | "remedialSync" | "events" | "competitors" | "competitorsMeta" | "complaintReports" | "csrInitiatives" | "csrPartners" | "pbxOfficers" | "pbxReports" | "pbxBranchReports" | "pbxDirectory" | "csrPlans" | "studentCounts"
+export type CollectionName = "branches" | "indicators" | "stages" | "files" | "meta" | "syncLog" | "settings" | "alertState" | "socialAccounts" | "socialReadings" | "remedialFiles" | "remedialStages" | "remedialRows" | "remedialMonthly" | "remedialLog" | "remedialSync" | "events" | "competitors" | "competitorsMeta" | "complaintReports" | "csrInitiatives" | "csrPartners" | "pbxOfficers" | "pbxReports" | "pbxBranchReports" | "pbxDirectory" | "csrPlans" | "studentCounts" | "journey"
 
 /* ------------------------------------------------------------ branch CSR plans, read from «PROJECTS 2027» in each branch file */
 export type CsrPlanStep = { action: string; owner: string; date: string; dateIso: string | null; dateFlag: "before-year" | null; budget: string; budgetNum: number | null; item: string; tech: string; reply: string; row: number }
@@ -639,3 +639,27 @@ export type StudentTarget = {
   branches: Record<string, number>
   updatedAt: string
 }
+
+/* ------------------------------------------------------------ «رحلة العميل» (collection journey, members only) */
+/** A point on the customer journey map. Depth gives its role: no parent = a customer type, under a type = a stage,
+ * deeper = a procedure. Only what the map states is filled: owner, standard and KPI stay empty until someone writes them. */
+export type JourneyNode = {
+  id: string
+  kind: "node"
+  parent: string | null
+  title: string
+  order: number
+  /** a line under the title: the goal of a stage, or a detail of a procedure */
+  note?: string
+  owner?: string
+  standard?: string
+  kpi?: string
+  /** a page of the portal that serves this point (a route token such as "pbx") */
+  link?: string
+  /** customer types only: the colour of the type on the map */
+  tone?: "violet" | "teal" | "orange" | "navy"
+  updatedAt?: string
+}
+/** «عندي موقف»: an everyday situation that jumps straight to its procedure */
+export type JourneySituation = { id: string; kind: "situation"; title: string; target: string; order: number; updatedAt?: string }
+export type JourneyDoc = JourneyNode | JourneySituation
