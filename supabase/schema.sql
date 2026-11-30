@@ -115,6 +115,80 @@ revoke execute on function public.password_changed() from public, anon;
 grant execute on function public.password_changed() to authenticated;
 grant execute on function public.me(), public.is_viewer(), public.is_editor(), public.is_owner(), public.is_screen() to anon, authenticated;
 
+-- «شاشة العرض» · المسؤولية المجتمعية (قرار مدير المنصة): الشاشة لا تقرأ المبادرات ولا الشراكات نفسها
+-- (فيها روابط مجلدات الشواهد وبيانات الجهات)، بل هذه الدالة وحدها: أرقام مجمّعة لكل فرع، وعناوين ما ينتظر قرار الإدارة.
+-- القواعد نفسها في src/data/csr.ts (scoreOne، branchScore، stageOf، lateness) وactionsList في src/pages/CsrPage.tsx: عدّلها معًا.
+create or replace function public.screen_csr(p_year text default '2026/2027') returns jsonb
+  language plpgsql stable security definer set search_path = public
+as $$
+declare
+  res jsonb;
+begin
+  if not coalesce(public.my_role() in ('screen', 'editor', 'owner'), false) then
+    raise exception 'screen_csr: not allowed' using errcode = '42501';
+  end if;
+  with s as (
+    select d.id, d.data->>'branch' br, d.data->>'track' tr, d.data->>'name' nm, d.data->>'status' st, d.data->>'decision' dec,
+      coalesce(d.data->>'planApproved' = 'true', false) pa,
+      case when jsonb_typeof(d.data->'beneficiaries') = 'number' then (d.data->>'beneficiaries')::numeric else 0 end ben,
+      case when d.data->>'executedDate' ~ '^\d{4}-\d{2}-\d{2}' then left(d.data->>'executedDate', 10)::date end ex,
+      case when d.data->>'evidenceDate' ~ '^\d{4}-\d{2}-\d{2}' then left(d.data->>'evidenceDate', 10)::date end evd,
+      -- الشواهد الخمسة؛ بند «الشراكة» مكتمل إن لم تكن للمبادرة جهة شريكة؛ لا تُعدّ قبل التنفيذ
+      case when d.data->>'status' = 'done' then
+        (d.data->'ev'->>'photos' = 'true')::int + (d.data->'ev'->>'report' = 'true')::int + (d.data->'ev'->>'count' = 'true')::int
+        + (d.data->'ev'->>'proof' = 'true')::int
+        + (btrim(coalesce(d.data->>'partnerName', '')) = '' or d.data->'ev'->>'partner' = 'true')::int
+      else 0 end evc
+    from public.docs d where d.collection = 'csrInitiatives' and d.data->>'year' = p_year
+  ), sc as (
+    select s.*, coalesce(dec = 'counted', false) counted,
+      case when dec = 'counted' then round(20 + round(17.5 * evc / 5.0, 2) + round(12.5 * least(1, greatest(0, ben / 200.0)), 2), 2) else 0 end total,
+      case when dec = 'counted' then 4 when st = 'done' and evc = 5 and evd is not null then 3 when st = 'done' then 2 when pa then 1 else 0 end stage,
+      st = 'done' and ex is not null and (case when evd is not null then evd - ex > 14 else current_date - ex > 14 end) late
+    from s
+  ), lead as (
+    -- المبادرة الأكثر تقدمًا في كل مسار (trackLead)، والمرفوضة تظهر «غير محتسبة»
+    select distinct on (br, tr) br, tr, stage, coalesce(dec = 'rejected', false) rej from sc order by br, tr, stage desc, id
+  ), b as (
+    select d.id slug, d.data->>'name' nm, coalesce((d.data->>'order')::int, 999) ord from public.docs d where d.collection = 'branches'
+  ), per as (
+    select b.slug, b.nm, b.ord,
+      count(sc.id) registered, count(sc.id) filter (where sc.st = 'done') done, count(sc.id) filter (where sc.counted) counted,
+      max(sc.total) filter (where sc.counted and sc.tr = 'edu') edu, max(sc.total) filter (where sc.counted and sc.tr = 'val') val,
+      (select case when l.rej then 'rejected' else l.stage::text end from lead l where l.br = b.slug and l.tr = 'edu') edu_stage,
+      (select case when l.rej then 'rejected' else l.stage::text end from lead l where l.br = b.slug and l.tr = 'val') val_stage
+    from b left join sc on sc.br = b.slug group by b.slug, b.nm, b.ord
+  ), act as (
+    -- عناوين ما ينتظر الإدارة فقط، كما في «تحتاج إجراء» بالمنصة، والأعجل أولًا (الشاشة تعرض أسطرًا قليلة)
+    select sc.id, 4 o, jsonb_build_object('k', 'plan', 'name', sc.nm, 'branch', sc.br, 'track', sc.tr) a from sc where not sc.pa
+    union all
+    select sc.id, case when sc.evc < 5 or sc.evd is null then case when sc.late then 1 else 3 end else 2 end, jsonb_build_object('k',
+        case when sc.evc < 5 or sc.evd is null then case when sc.late then 'late' else 'docs' end else 'decide' end,
+        'name', sc.nm, 'branch', sc.br, 'track', sc.tr, 'executed', sc.ex, 'late', sc.late,
+        'daysLeft', case when sc.ex is not null then sc.ex + 14 - current_date end)
+      from sc where sc.st = 'done' and sc.dec is null and not ((sc.evc < 5 or sc.evd is null) and not sc.late and sc.ex is null)
+    union all
+    select d.id, 5, jsonb_build_object('k', 'partner', 'name', d.data->>'name', 'branch', d.data->>'branch')
+      from public.docs d where d.collection = 'csrPartners' and coalesce(d.data->>'approved', 'false') <> 'true' and coalesce(d.data->>'stage', '') <> 'opp'
+  )
+  select jsonb_build_object(
+    'year', p_year,
+    'branches', coalesce((select jsonb_agg(jsonb_build_object('slug', slug, 'name', nm, 'registered', registered, 'done', done, 'counted', counted,
+        'edu', edu, 'val', val, 'total', round(coalesce(edu, 0) + coalesce(val, 0), 2), 'eduStage', edu_stage, 'valStage', val_stage) order by ord) from per), '[]'::jsonb),
+    'registered', (select count(*) from sc),
+    'counted', (select count(*) from sc where counted),
+    'beneficiaries', (select coalesce(sum(ben), 0) from sc where counted),
+    'pending', jsonb_build_object(
+      'plans', (select count(*) from sc where not pa),
+      'decisions', (select count(*) from sc where st = 'done' and dec is null),
+      'partners', (select count(*) from public.docs d where d.collection = 'csrPartners' and coalesce(d.data->>'approved', 'false') <> 'true' and coalesce(d.data->>'stage', '') <> 'opp')),
+    'actions', coalesce((select jsonb_agg(a order by o, id) from act), '[]'::jsonb)
+  ) into res;
+  return res;
+end $$;
+revoke execute on function public.screen_csr(text) from public, anon;
+grant execute on function public.screen_csr(text) to authenticated;
+
 -- التحديث الحي. مع RLS لا تحمل أحداث الحذف إلا المفتاح (collection, id).
 alter table public.docs replica identity full;
 do $$ begin

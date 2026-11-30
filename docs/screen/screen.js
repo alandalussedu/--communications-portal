@@ -9,7 +9,8 @@
  * داخل المنصة (?embed=1 في إطار تبويب «شاشة العرض»): تأخذ رمز الدخول من صفحة المنصة نفسها
  * (window.parent.__andalusScreen.token) ولا تجدّده أبدًا حتى لا تُخرج المدير من المنصة.
  * قاعدة البيانات لا تعطي حساب الشاشة إلا studentCounts وcsrPlans وindicators وpbxBranchReports وpbxOfficers
- * وpbxReports وremedialStages وremedialRows وremedialSync وcompetitors وcompetitorsMeta والمجموعات العامة (screen_collection).
+ * وpbxReports وremedialStages وremedialRows وremedialSync وcompetitors وcompetitorsMeta والمجموعات العامة (screen_collection)،
+ * والمسؤولية المجتمعية أرقامًا مجمّعة فقط من الدالة screen_csr (لا المبادرات ولا الشراكات نفسها).
  * الوضع الليلي أو النهاري يختاره المشاهد (من القائمة أو بالرقم 0) ويُحفظ في المتصفح؛ داخل المنصة يتبادله مع زر التبويب.
  * الرابط والمفتاح العام (publishable) عامّان بطبيعتهما كما في src/config.ts.
  */
@@ -25,7 +26,7 @@
   var EMBED = /[?&]embed=1/.test(location.search)
   var VIEWS = [[1, 'الطلاب والانسحاب'], [2, 'رضا العملاء'], [3, 'المسؤولية المجتمعية'], [4, 'التواصل الاجتماعي'], [5, 'قنوات الواتساب'], [6, 'السنترال · الفروع'], [7, 'السنترال · المسؤولون'], [8, 'الخطط العلاجية'], [9, 'المنافسون']]
   var TITLES = ['أعداد الطلاب والانسحاب', 'رضا العملاء وجودة التواصل', 'المسؤولية المجتمعية', 'التواصل الاجتماعي', 'قنوات الواتساب', 'السنترال · استجابة الفروع', 'السنترال · مسؤولو التواصل', 'الخطط العلاجية', 'دراسة المنافسين']
-  var HINTS = ['الإشغال والانسحاب والمستهدف', 'وجودة التواصل لكل فرع', 'خطط الفروع والاعتماد', 'حسب المدارس والشركة', 'المشتركون ونسبتهم إلى الطلاب', 'استجابة كل تحويلات الفروع', 'كل مسؤول على تحويلته', 'تنفيذ خطط الفروع وأسبابها', 'الرسوم والقرب والقوة والضعف']
+  var HINTS = ['الإشغال والانسحاب والمستهدف', 'وجودة التواصل لكل فرع', 'نظرة عامة وخطط الفروع', 'حسب المدارس والشركة', 'المشتركون ونسبتهم إلى الطلاب', 'استجابة كل تحويلات الفروع', 'كل مسؤول على تحويلته', 'تنفيذ خطط الفروع وأسبابها', 'الرسوم والقرب والقوة والضعف']
   var N = VIEWS.length
   var BRANCH = { zahra: 'الزهراء', rawdah: 'الروضة', 'shatee-intl': 'الشاطئ العالمية', 'shatee-gifted': 'الشاطئ للموهوبين', hamdaniya: 'الحمدانية', faiha: 'الفيحاء', abhur: 'أبحر', manar: 'المنار', makkah: 'مكة', taif: 'الطائف', najran: 'نجران', jouf: 'الجوف', abha: 'أبها', khamis: 'خميس مشيط', riyadh: 'الرياض' }
   var PLATFORM = { youtube: 'يوتيوب', instagram: 'إنستغرام', tiktok: 'تيك توك', snapchat: 'سناب شات', facebook: 'فيسبوك', whatsapp: 'واتساب', linkedin: 'لينكدإن', x: 'إكس', telegram: 'تيليجرام' }
@@ -34,7 +35,7 @@
   var app = document.getElementById('app')
   var stage = document.getElementById('stage')
   var session = null
-  var EMPTY_DATA = function () { return { counts: null, targets: [], plans: [], indicators: [], accounts: [], readings: [], pbxReports: [], pbxOfficers: [], officerReports: [], remStages: [], remRows: [], remSync: null, competitors: [], competitorsMeta: null } }
+  var EMPTY_DATA = function () { return { counts: null, targets: [], plans: [], indicators: [], accounts: [], readings: [], pbxReports: [], pbxOfficers: [], officerReports: [], remStages: [], remRows: [], remSync: null, competitors: [], competitorsMeta: null, csr: null } }
   var data = EMPTY_DATA()
   var view = 1
   var online = true
@@ -222,6 +223,8 @@
       api('/rest/v1/docs?collection=eq.remedialSync&select=id,lastRun:data->>lastRun'),
       api('/rest/v1/docs?collection=eq.competitors&select=id,name:data->>name,baseline:data->baseline,suggested:data->suggested,feesMin:data->feesMin,feesMax:data->feesMax,proxKey:data->>proxKey,offers3:data->>offers3,accredTags:data->accredTags,strengthThemes:data->strengthThemes,weaknessThemes:data->weaknessThemes'),
       api('/rest/v1/docs?collection=eq.competitorsMeta&select=id,region:data->>region,readAt:data->>readAt,title:data->>title'),
+      // المسؤولية المجتمعية: أرقام مجمّعة فقط (الدالة screen_csr)؛ إن تعذّرت يبقى عرض الخطط
+      api('/rest/v1/rpc/screen_csr', { method: 'POST', body: { p_year: CSR_YEAR } }).catch(function () { return null }),
     ])
     var rows = function (r) { return (r || []).map(function (x) { var d = x.data || {}; d.id = x.id; return d }) }
     var counts = rows(res[0]).filter(function (d) { return d.date && d.branches && d.total })
@@ -235,7 +238,7 @@
     var next = { counts: counts[0] || null, targets: targets, plans: rows(res[1]), indicators: rows(res[4]), accounts: rows(res[2]).filter(function (a) { return a.active !== false }), readings: rows(res[3]), pbxReports: reports.slice(0, 2), pbxOfficers: rows(res[6]), officerReports: oreps.slice(0, 2),
       remStages: res[8] || [], remRows: res[9] || [], remSync: (res[10] || []).filter(function (d) { return d.id === 'status' })[0] || null,
       competitors: (res[11] || []).filter(function (c) { return c.name }).map(function (c) { c.accredTags = c.accredTags || []; c.strengthThemes = c.strengthThemes || []; c.weaknessThemes = c.weaknessThemes || []; return c }),
-      competitorsMeta: (res[12] || [])[0] || null }
+      competitorsMeta: (res[12] || [])[0] || null, csr: res[13] && res[13].branches ? res[13] : null }
     online = true
     lastOk = new Date()
     var changed = JSON.stringify(next) !== JSON.stringify(data)
@@ -253,7 +256,7 @@
     }
     if (view === 3) {
       var read = data.plans.map(function (p) { return p.readAt || '' }).sort().pop()
-      return 'من «خطط الفروع» لكل فرع' + (read ? ' · آخر قراءة <b>' + esc(fmtDate(read)) + '</b>' : '')
+      return 'العام الدراسي ' + L(esc(CSR_YEAR)) + ' · مبادرات الفروع في المنصة وخططها' + (read ? ' · آخر قراءة للخطط <b>' + esc(fmtDate(read)) + '</b>' : '')
     }
     if (view === 6) {
       var rp = data.pbxReports[0]
@@ -421,57 +424,95 @@
       '<div class="col">' + comCard + issueCard + '</div></section>'
   }
 
-  /* ------------------------------------------------------------ 3 · CSR (branch plans) */
+  /* ------------------------------------------------------------ 3 · المسؤولية المجتمعية: نظرة عامة وخطط الفروع (طلب مدير المنصة) */
+  // الخطة من csrPlans كما في تبويب «خطط الفروع»، والتنفيذ من الدالة screen_csr في قاعدة البيانات: أرقام مجمّعة لكل فرع وعناوين
+  // ما ينتظر قرار الإدارة فقط (قرار مدير المنصة: لا تصل المبادرات نفسها ولا روابط الشواهد إلى الشاشة). القواعد في src/data/csr.ts.
+  var CSR_YEAR = '2026/2027'
+  var CSR_STAGE = [['none', 'مسجّلة'], ['sky', 'خطة معتمدة'], ['sec', 'منفذة'], ['gold', 'موثقة'], ['ok', 'محتسبة']]
+  var CSR_TRACK = { edu: 'المسار التعليمي', val: 'المسار التربوي القيمي' }
+  function csrChip(st) {
+    if (st == null) return '<i class="chip dash">لم تُسجّل</i>'
+    if (st === 'rejected') return '<i class="chip bad">غير محتسبة</i>'
+    var x = CSR_STAGE[+st] || CSR_STAGE[0]
+    return '<i class="chip ' + x[0] + '">' + x[1] + '</i>'
+  }
+  /** one line of «تحتاج إجراء», worded as in the portal's overview */
+  function csrAction(a) {
+    var where = esc(BRANCH[a.branch] || a.branch || 'شراكة عامة') + (a.track ? ' · ' + CSR_TRACK[a.track] : '')
+    var q = '«' + esc(a.name || '') + '»'
+    var d = a.daysLeft
+    if (a.k === 'late') return ['bad', 'قرار', 'شواهد متأخرة: ' + q, where + (a.executed ? ' · نُفذت ' + esc(fmtDate(a.executed)) : '')]
+    if (a.k === 'decide') return [a.late ? 'bad' : 'sec', 'احتساب', 'قرار احتساب ' + q, where + (a.late ? ' · الشواهد وصلت بعد أسبوعين' : '')]
+    if (a.k === 'docs') return ['warn', 'توثيق', d > 0 ? 'الشواهد: بقي ' + cnt(d, 'يوم واحد', 'يومان', 'أيام', 'يومًا') : 'الشواهد: آخر موعد اليوم', where + ' · ' + q]
+    if (a.k === 'plan') return ['sky', 'خطة', 'اعتماد خطة ' + q, where]
+    return ['sky', 'شراكة', 'اعتماد شراكة ' + q, esc(BRANCH[a.branch] || 'شراكة عامة')]
+  }
   function view3() {
-    var plans = data.plans
-    if (!plans.length) return empty('لا توجد خطط مقروءة بعد', 'تُقرأ خطط المسؤولية المجتمعية لكل فرع مع «حدث المؤشرات».')
-    var TR = { edu: 'المسار التعليمي', val: 'المسار التربوي القيمي' }
-    var name = function (p) { return BRANCH[p.branch || p.id] || p.branch || p.id }
+    var plans = data.plans, c = data.csr
+    if (!plans.length && !c) return empty('لا توجد بيانات للمسؤولية المجتمعية بعد', 'تُقرأ خطط الفروع مع «حدث المؤشرات»، وتُسجَّل المبادرات في تبويب المسؤولية المجتمعية.')
     var pv = function (s) { var n = parseFloat(String(s || '0').replace('%', '')); return isNaN(n) ? 0 : n }
     var shown = function (s) { return L(String(s || '0%').replace(/\.00%$/, '%').replace(/(\.\d)\d%$/, '$1%')) }
-    var rows = [], nolink = [], noProjects = [], missing = [], all = 0, approved = 0, edu = 0, val = 0, other = 0
+    // الخطة لكل فرع
+    var plan = {}, nolink = [], noProjects = [], missing = [], all = 0, approved = 0, withPlan = 0
     plans.forEach(function (p) {
-      if (p.status !== 'ok') { nolink.push(name(p)); return }
+      var slug = p.branch || p.id, n = BRANCH[slug] || slug
+      if (p.status !== 'ok') { nolink.push(n); plan[slug] = { link: false }; return }
       var pr = (p.projects || []).filter(function (x) { return !x.empty })
-      var ac = ((p.kpi || []).filter(function (k) { return k.col === 'AC' })[0] || {}).value || '0%'
       var e = pr.filter(function (x) { return x.track === 'edu' }).length, v = pr.filter(function (x) { return x.track === 'val' }).length
-      var a = pr.filter(function (x) { return x.approval === 'معتمد' }).length
-      all += pr.length; approved += a; edu += e; val += v; other += pr.length - e - v
-      if (!pr.length) noProjects.push(name(p))
-      else if (!e || !v) missing.push([name(p), !e ? TR.edu : TR.val])
-      rows.push({ n: name(p), projects: pr.length, edu: e, val: v, approved: a, ac: ac })
+      var ap = pr.filter(function (x) { return x.approval === 'معتمد' }).length
+      all += pr.length; approved += ap; withPlan++
+      if (!pr.length) noProjects.push(n)
+      else if (!e || !v) missing.push([n, !e ? CSR_TRACK.edu : CSR_TRACK.val])
+      plan[slug] = { link: true, projects: pr.length, approved: ap, ac: ((p.kpi || []).filter(function (k) { return k.col === 'AC' })[0] || {}).value || '0%' }
     })
-    rows.sort(function (a, b) { return pv(b.ac) - pv(a.ac) || b.approved - a.approved || b.projects - a.projects || (a.n < b.n ? -1 : 1) })
-    var startedRows = rows.filter(function (r) { return pv(r.ac) > 0 })
-    var noneApproved = rows.filter(function (r) { return r.projects && !r.approved }).length
+    // التنفيذ لكل فرع (من الدالة)، ثم سطر لكل فرع يجمع الاثنين
+    var exec = {}, B = c ? c.branches : []
+    B.forEach(function (b) { exec[b.slug] = b })
+    var slugs = Object.keys(BRANCH).filter(function (k) { return exec[k] || plan[k] })
+    B.forEach(function (b) { if (slugs.indexOf(b.slug) < 0) slugs.push(b.slug) })
+    var rows = slugs.map(function (k) { var x = exec[k] || {}, pl = plan[k] || null; return { n: BRANCH[k] || x.name || k, pl: pl, x: x, total: x.total || 0, ac: pl && pl.link ? pv(pl.ac) : -1 } })
+    rows.sort(function (a, b) { return b.total - a.total || b.ac - a.ac || ((b.pl && b.pl.approved) || 0) - ((a.pl && a.pl.approved) || 0) || ((b.pl && b.pl.projects) || 0) - ((a.pl && a.pl.projects) || 0) || (a.n < b.n ? -1 : 1) })
+    var req = B.length * 2, full = B.filter(function (b) { return b.edu != null && b.val != null }).length
+    var pend = c ? c.pending.plans + c.pending.decisions + c.pending.partners : 0
+    var off = '<b class="soft">—</b><small>تعذّرت قراءة المبادرات من المنصة</small>'
     var kpis = '<section class="kpis">' +
-      '<div class="k hero"><span>فروع لها خطة</span><b>' + rows.length + of(plans.length) + '</b><small>' + (nolink.length ? heroList('بلا رابط في سجل المسؤولية المجتمعية', nolink, 56) : 'كل الفروع لها رابط خطة') + '</small></div>' +
-      '<div class="k"><span>المشاريع المخططة</span><b>' + all + '</b><small>تعليمي ' + edu + ' · تربوي قيمي ' + val + (other ? ' · أخرى ' + other : '') + '</small></div>' +
-      '<div class="k"><span>المشاريع المعتمدة</span><b>' + approved + of(all) + '</b><small>الاعتماد كما في عمود الاعتماد بكل خطة</small></div>' +
-      '<div class="k"><span>فروع بدأ تحقق مستهدفها</span><b>' + startedRows.length + of(rows.length) + '</b><small>' + (startedRows.length ? few(startedRows.map(function (r) { return esc(r.n) + ' ' + shown(r.ac) }), 3) : 'لا يوجد بعد') + '</small></div></section>'
-    var yes = '<span class="yes">✓</span>', no = '<span class="no">—</span>'
+      '<div class="k hero"><span>مبادرات محتسبة</span>' + (c ? '<b>' + num(c.counted) + of(num(req)) + '</b><small>المطلوب مبادرتان لكل فرع · المسجّلة ' + num(c.registered) + '</small>' : off) + '</div>' +
+      '<div class="k"><span>فروع أكملت المسارين</span>' + (c ? '<b>' + full + of(B.length) + '</b><small>مبادرة محتسبة في كل مسار</small>' : off) + '</div>' +
+      '<div class="k"><span>المستفيدون</span>' + (c ? '<b>' + num(c.beneficiaries) + '</b><small>في المبادرات المحتسبة</small>' : off) + '</div>' +
+      '<div class="k"><span>بانتظار قرار الإدارة</span>' + (c ? '<b class="' + (pend ? 'wrn' : 'pos') + '">' + pend + '</b><small>' + c.pending.plans + ' خطط · ' + c.pending.decisions + ' احتساب · ' + c.pending.partners + ' شراكات</small>' : off) + '</div>' +
+      '<div class="k"><span>مشاريع الخطط المعتمدة</span><b>' + approved + of(all) + '</b><small>في خطط ' + withPlan + ' من ' + plans.length + ' فرعًا</small></div></section>'
+    var no = '<span class="no">—</span>'
     var trs = rows.map(function (r) {
-      return '<tr><td class="n">' + esc(r.n) + '</td><td class="c">' + (r.projects || no) + '</td><td class="c">' + (r.edu ? yes : no) + '</td><td class="c">' + (r.val ? yes : no) + '</td>' +
-        '<td class="c">' + (r.approved ? '<span class="yes">' + r.approved + '</span>' : '<span class="no">0</span>') + '</td>' +
-        '<td><span class="mini"><i style="width:' + Math.min(pv(r.ac), 100).toFixed(0) + '%"></i></span>' + shown(r.ac) + '</td></tr>'
+      var pl = r.pl, x = r.x
+      var planCells = !pl ? '<td class="c">' + no + '</td><td class="c">' + no + '</td><td class="soft2">لم تُقرأ خطته</td>'
+        : !pl.link ? '<td class="c">' + no + '</td><td class="c">' + no + '</td><td class="soft2">لا رابط لخطته</td>'
+        : '<td class="c">' + (pl.projects || no) + '</td><td class="c">' + (pl.approved ? '<span class="yes">' + pl.approved + '</span>' : '<span class="no">0</span>') + '</td>' +
+          '<td><span class="mini"><i style="width:' + Math.min(pv(pl.ac), 100).toFixed(0) + '%"></i></span>' + shown(pl.ac) + '</td>'
+      var score = c ? '<span class="mini sc"><i style="width:' + Math.min(r.total, 100).toFixed(0) + '%"></i></span><b class="' + (r.total ? '' : 'no') + '">' + L(num(Math.round(r.total * 100) / 100)) + '</b>' : no
+      return '<tr><td class="n">' + esc(r.n) + '</td>' + planCells + '<td class="sep2">' + (c ? csrChip(x.eduStage) : no) + '</td><td>' + (c ? csrChip(x.valStage) : no) + '</td><td>' + score + '</td></tr>'
     }).join('')
+    // تحتاج إجراء: ما ينتظر قرار الإدارة (الأعجل أولًا)
+    var acts = c ? c.actions : []
+    var shownA = acts.length > 4 ? acts.slice(0, 3) : acts
+    var actCard = '<div class="card"><h2>تحتاج إجراء <span>ما ينتظر قرار الإدارة في المبادرات والشراكات</span></h2>' +
+      (!c ? '<p class="none soft">تعذّرت قراءة المبادرات من المنصة</p>'
+        : acts.length ? '<ul class="list act3">' + shownA.map(function (a) { var t = csrAction(a); return '<li><div class="nm"><b>' + t[2] + '</b><span>' + t[3] + '</span></div><i class="chip ' + t[0] + '">' + t[1] + '</i></li>' }).join('') +
+          (acts.length > shownA.length ? '<li class="more">و' + (acts.length - shownA.length) + ' أخرى في تبويب المسؤولية المجتمعية</li>' : '') + '</ul>'
+        : '<p class="none">لا يوجد ما ينتظر الإدارة الآن</p>') + '</div>'
+    // تحتاج متابعة: ملاحظات الخطط كما كانت
     var follow = []
     if (nolink.length) follow.push([few(nolink, 3), 'لا رابط لخطتها في سجل روابط المسؤولية المجتمعية'])
     noProjects.forEach(function (n) { follow.push([n, 'الخطة موجودة بلا مشاريع مكتوبة']) })
     missing.forEach(function (m) { follow.push([m[0], 'لا يوجد مشروع في ' + m[1]]) })
+    var noneApproved = rows.filter(function (r) { return r.pl && r.pl.link && r.pl.projects && !r.pl.approved }).length
     if (noneApproved) follow.push([noneApproved + (noneApproved > 10 ? ' فرعًا' : ' فروع'), 'لم يُعتمد أي مشروع من خطتها بعد'])
-    var shownFollow = follow.length > 5 ? follow.slice(0, 4) : follow
-    var flist = follow.length ? '<ul class="list miss">' + shownFollow.map(function (f) { return '<li><div class="nm"><b>' + esc(f[0]) + '</b><span>' + esc(f[1]) + '</span></div></li>' }).join('') +
-      (follow.length > shownFollow.length ? '<li class="more">و' + (follow.length - shownFollow.length) + ' ملاحظات أخرى في تبويب خطط الفروع</li>' : '') + '</ul>' : '<p class="none">لا ملاحظات على الخطط</p>'
-    var tracks = [['المسار التعليمي', edu, 's2'], ['المسار التربوي القيمي', val, 's1']]
-    if (other) tracks.push(['مشاريع إضافية', other, 's3'])
-    var maxT = max(tracks.map(function (x) { return x[1] })) || 1
-    var tbars = tracks.map(function (x) { return '<div class="br t"><span class="n">' + x[0] + '</span><span class="tw"><span class="tr" style="display:block"><i class="' + x[2] + '" style="width:' + (x[1] / maxT * 100).toFixed(1) + '%"></i></span></span><b>' + x[1] + '</b></div>' }).join('')
+    var shownF = follow.length > 4 ? follow.slice(0, 3) : follow
+    var flist = follow.length ? '<ul class="list miss f3">' + shownF.map(function (f) { return '<li><div class="nm"><b>' + esc(f[0]) + '</b><span>' + esc(f[1]) + '</span></div></li>' }).join('') +
+      (follow.length > shownF.length ? '<li class="more">و' + (follow.length - shownF.length) + ' ملاحظات أخرى في تبويب خطط الفروع</li>' : '') + '</ul>' : '<p class="none">لا ملاحظات على الخطط</p>'
     return header() + kpis +
-      '<section class="body b3"><div class="card big"><h2>خطة كل فرع <span>«تحقق مستهدف العام» كما في ورقة كل فرع</span></h2>' +
-      '<table class="ct"><thead><tr><th>الفرع</th><th>المشاريع</th><th>تعليمي</th><th>تربوي قيمي</th><th>معتمد</th><th>تحقق مستهدف العام</th></tr></thead><tbody>' + trs + '</tbody></table></div>' +
-      '<div class="col"><div class="card"><h2>تحتاج متابعة</h2>' + flist + '</div>' +
-      '<div class="card"><h2>المشاريع حسب المسار</h2><div class="tb">' + tbars + '</div></div></div></section>'
+      '<section class="body b3"><div class="card big"><h2>الخطة والتنفيذ في كل فرع <span>الخطة من «خطط الفروع» · التنفيذ من مبادرات الفروع في المنصة · الدرجة من 100</span></h2>' +
+      '<table class="ct c3"><thead><tr><th>الفرع</th><th>مشاريع الخطة</th><th>معتمد</th><th>تحقق مستهدف العام</th><th class="sep2">المسار التعليمي</th><th>المسار التربوي القيمي</th><th>الدرجة</th></tr></thead><tbody>' + trs + '</tbody></table></div>' +
+      '<div class="col">' + actCard + '<div class="card"><h2>تحتاج متابعة <span>في خطط الفروع</span></h2>' + flist + '</div></div></section>'
   }
 
   /* ------------------------------------------------------------ social readings shared by views 4 and 5 */
