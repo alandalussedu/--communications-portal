@@ -5,7 +5,7 @@ import { useStore } from "@/data/store"
 import type { Branch, ComplaintBlock, ComplaintReport } from "@/data/types"
 import { branchNameFrom, monthFrom, monthLabel, readDocx } from "@/lib/docx"
 import { readComplaintFile } from "@/lib/backend"
-import { openPdf, pdfFirstPageText } from "@/lib/pdf"
+import { openPdf, pdfBlocks, pdfFirstPageText } from "@/lib/pdf"
 import { SAVE_ERROR, useDownloads } from "@/lib/downloads"
 import { normalize } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -15,7 +15,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 
 /**
  * «الشكاوى»: each branch's monthly complaint report, shown exactly as its file has it:
- * a Word file as its text and tables in their order, a PDF file as its own pages.
+ * a Word file as its text and tables in their order; a PDF file rebuilt the same way from its glyphs (its own
+ * pages one click away, or shown alone when it has no readable text).
  * Nothing is summed, charted or classified here. A branch without a file for the month has no complaints.
  */
 
@@ -208,6 +209,7 @@ function ReportView({ report, branchName }: { report: ComplaintReport; branchNam
   const { canEdit, deleteComplaintReport } = useStore()
   const downloads = useDownloads()
   const [busy, setBusy] = useState<"" | "dl" | "del">("")
+  const [pages, setPages] = useState(false)
   // the file's own title heads the report; the rest follows in the file's order
   const pdf = report.format === "pdf"
   const titleIdx = report.blocks.findIndex((b) => b.t === "p" && b.style === "title")
@@ -239,6 +241,12 @@ function ReportView({ report, branchName }: { report: ComplaintReport; branchNam
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {pdf && report.blocks.length > 0 && (
+            <button type="button" onClick={() => setPages((v) => !v)} aria-pressed={pages} className="inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-[14px] hover:bg-accent">
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              {pages ? "عرض التقرير" : "صفحات الملف الأصلي"}
+            </button>
+          )}
           <button type="button" onClick={download} disabled={!!busy} className="inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-[14px] hover:bg-accent disabled:opacity-50">
             {busy === "dl" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" aria-hidden="true" />}
             تنزيل الملف الأصلي
@@ -261,7 +269,7 @@ function ReportView({ report, branchName }: { report: ComplaintReport; branchNam
           )}
         </div>
       </div>
-      {pdf ? <PdfPages id={report.id} /> : rest.map((b, i) => <Block key={i} b={b} />)}
+      {pdf && (pages || !report.blocks.length) ? <PdfPages id={report.id} /> : rest.map((b, i) => <Block key={i} b={b} />)}
     </Panel>
   )
 }
@@ -356,12 +364,18 @@ function UploadForm({ branches, existing, onDone }: { branches: Branch[]; existi
           next.push({ key, file, branch: "", month: "", error: "ملف PDF أكبر من 4MB" })
           continue
         }
-        const text = await pdfFirstPageText(file)
-        if (text === null) {
+        let blocks: ComplaintBlock[] = []
+        try {
+          blocks = await pdfBlocks(file)
+        } catch {
           next.push({ key, file, branch: "", month: "", error: "تعذّرت قراءة ملف PDF" })
           continue
         }
-        next.push({ key, file, pdf: true, blocks: [], branch: branchIn(`${text} ${file.name}`, branches), month: monthFrom(text, file.name) ?? "" })
+        // no readable text (a scan): the report shows the file's pages, and the branch and month come from its name
+        const t = blocks.find((b) => b.t === "p" && b.style === "title")
+        const title = t && t.t === "p" ? t.text : undefined
+        const text = blocks.length ? blocks.slice(0, 4).map((b) => (b.t === "p" ? b.text : "")).join(" ") : ((await pdfFirstPageText(file)) ?? "")
+        next.push({ key, file, pdf: true, blocks, title, branch: branchIn(`${text} ${file.name}`, branches), month: monthFrom(text, file.name) ?? "" })
         continue
       }
       if (!/\.docx$/i.test(file.name)) {
