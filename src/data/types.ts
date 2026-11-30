@@ -659,8 +659,10 @@ export type JourneyNode = {
   kpi?: string
   /** a page of the portal that serves this point (a route token such as "pbx") */
   link?: string
-  /** customer types only: the colour of the type on the map */
-  tone?: "violet" | "teal" | "orange" | "navy"
+  /** the colour of a customer type on the map; a branch under it may take its own (خريج), the rest inherit */
+  tone?: "violet" | "teal" | "orange" | "navy" | "gold"
+  /** stages only: false leaves the stage out of the numbered sequence of its journey (ما قبل الوعي، تجربة الطالب) */
+  numbered?: boolean
   updatedAt?: string
 }
 /** «عندي موقف»: an everyday situation that jumps straight to its procedure */

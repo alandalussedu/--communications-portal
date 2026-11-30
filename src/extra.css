@@ -225,3 +225,95 @@ h1{font-weight:800}
 .hover\:bg-white\/20:hover{background-color:rgb(255 255 255 / .2)}
 .hover\:bg-muted\/70:hover{background-color:color-mix(in oklab,var(--muted) 70%,transparent)}
 .h-8{height:2rem}.w-8{width:2rem}
+
+/* ------------------------------------------------------------ «رحلة العميل»: the mind map (src/pages/journey/MindMap.tsx)
+   A canvas with a dotted ground that moves with the camera. Each branch carries its type's colour from the company's
+   own map: --jm-<tone> draws lines and edges (lighter in the dark theme, where the fills would sink), and
+   --jm-<tone>-soft tints a stage. Fills and their ink are fixed (TONES in model.ts). */
+.jm{position:relative;overflow:hidden;overflow:clip;touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab;
+  background-color:hsl(var(--background));background-image:radial-gradient(hsl(var(--foreground)/.11) 1.1px,transparent 1.4px);background-size:24px 24px;
+  --jm-violet:#6f5bd6;--jm-violet-soft:rgba(111,91,214,.12);--jm-teal:#12806e;--jm-teal-soft:rgba(18,128,110,.11);
+  --jm-orange:#c2521a;--jm-orange-soft:rgba(194,82,26,.11);--jm-navy:#2b4170;--jm-navy-soft:rgba(43,65,112,.10);
+  --jm-gold:#b8901c;--jm-gold-soft:rgba(233,198,81,.22)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .jm{
+  --jm-violet:#9c8cf5;--jm-violet-soft:rgba(156,140,245,.16);--jm-teal:#35bfa6;--jm-teal-soft:rgba(53,191,166,.14);
+  --jm-orange:#ea8448;--jm-orange-soft:rgba(234,132,72,.15);--jm-navy:#8ea4d6;--jm-navy-soft:rgba(142,164,214,.14);
+  --jm-gold:#e9c651;--jm-gold-soft:rgba(233,198,81,.15)}}
+:root[data-theme="dark"] .jm{
+  --jm-violet:#9c8cf5;--jm-violet-soft:rgba(156,140,245,.16);--jm-teal:#35bfa6;--jm-teal-soft:rgba(53,191,166,.14);
+  --jm-orange:#ea8448;--jm-orange-soft:rgba(234,132,72,.15);--jm-navy:#8ea4d6;--jm-navy-soft:rgba(142,164,214,.14);
+  --jm-gold:#e9c651;--jm-gold-soft:rgba(233,198,81,.15)}
+.jm{scroll-margin:72px 0 16px}
+@media (max-width:767px){.jm{scroll-margin:12px 0 84px}}
+/* full screen as a fixed layer (works where the Fullscreen API does not). Written here, after .jm's own position,
+   so it wins: a utility class would lose to .jm{position:relative}. Under the dialogs (z-50), over the page's bars. */
+.jm.is-full{position:fixed;inset:0;z-index:45}
+.jm.is-drag{cursor:grabbing}
+.jm.is-fly{transition:background-position .6s cubic-bezier(.2,.7,.2,1),background-size .6s cubic-bezier(.2,.7,.2,1)}
+.jm [data-nopan]{cursor:auto;touch-action:auto;-webkit-user-select:text;user-select:text}
+.jm-world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.jm-world.is-fly{transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.jm-links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.jm-link{fill:none;stroke:var(--t);stroke-linecap:round;opacity:.8;transition:opacity .25s,stroke .25s;animation:jm-fade .3s var(--d,0ms) backwards}
+.jm-link.is-dim{opacity:.2}
+.jm-link.is-lit{stroke:hsl(var(--gold));opacity:1}
+/* the trail from the centre to where you are: light running along the gold line, towards the point */
+.jm-flow{fill:none;stroke:#fff;stroke-opacity:.95;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:1.5 15;animation:jm-flow 1.2s linear infinite}
+@keyframes jm-flow{to{stroke-dashoffset:-16.5}}
+@keyframes jm-in{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+@keyframes jm-fade{from{opacity:0}}
+
+.jm-node{position:absolute;left:0;top:0;transition:opacity .25s}
+.jm-node.is-dim{opacity:.36}
+.jm-body{display:flex;align-items:center;width:100%;height:100%;margin:0;text-align:right;cursor:pointer;color:hsl(var(--foreground));
+  font-family:Tajawal,Tahoma,sans-serif;animation:jm-in .34s cubic-bezier(.2,.7,.2,1) var(--d,0ms) both;transition:box-shadow .2s,background-color .2s,border-color .2s}
+.jm-txt{display:flex;flex-direction:column;min-width:0}
+.jm-txt>span{white-space:nowrap}
+/* a customer type: the filled pill of the company's map */
+.jm-node.d0 .jm-body{justify-content:center;padding:0 22px;border-radius:999px;background:var(--tf);color:var(--ti);font-weight:800;font-size:18px;line-height:26px;
+  box-shadow:0 12px 26px -14px var(--tf),inset 0 0 0 1px rgba(255,255,255,.14)}
+.jm-node.d0 .jm-txt{align-items:center;text-align:center}
+.jm-node.d0 .jm-body:hover{box-shadow:0 14px 30px -12px var(--tf),inset 0 0 0 2px rgba(255,255,255,.35)}
+/* a stage: tinted with its type's colour, numbered when its journey is a sequence */
+.jm-node.d1 .jm-body{padding:0 14px;border-radius:16px;border:1.5px solid var(--t);background:linear-gradient(var(--ts),var(--ts)),hsl(var(--card));font-weight:700;font-size:15.5px;line-height:22px}
+.jm-node.d1 .jm-body:hover{background:linear-gradient(var(--ts),var(--ts)),linear-gradient(var(--ts),var(--ts)),hsl(var(--card))}
+.jm-num{flex:none;width:26px;height:26px;margin-left:8px;border-radius:50%;background:var(--tf);color:var(--ti);font-weight:800;font-size:13px;line-height:26px;text-align:center}
+/* a procedure: a quiet card with the branch colour on the edge that faces its parent */
+.jm-node.d2 .jm-body{padding:0 13px;border-radius:12px;border:1px solid hsl(var(--border));background:hsl(var(--card));font-weight:500;font-size:14.5px;line-height:21px}
+.jm-node.d2.has-kids .jm-body{font-weight:700}
+.jm-node.d2[data-side="-1"] .jm-body{box-shadow:inset -3px 0 0 var(--t)}
+.jm-node.d2[data-side="1"] .jm-body{box-shadow:inset 3px 0 0 var(--t)}
+.jm-node.d2 .jm-body:hover{border-color:var(--t)}
+/* the way you came, and the place you are */
+.jm-node.is-path .jm-body{outline:2px solid hsl(var(--gold)/.7);outline-offset:1px}
+.jm-node.is-sel .jm-body{outline:3px solid hsl(var(--gold));outline-offset:3px}
+.jm-node .jm-body:focus-visible,.jm-root:focus-visible{outline:3px solid hsl(var(--ring));outline-offset:3px}
+.jm-chips{display:flex;height:20px;margin-top:4px;overflow:hidden;font-weight:700;font-size:12px;line-height:20px;color:hsl(var(--muted-foreground))}
+.jm-chip{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jm-chip+.jm-chip{margin-right:10px}
+.jm-chip svg{display:inline-block;width:13px;height:13px;margin-left:4px;vertical-align:-2px}
+.jm-chip.is-link{color:var(--t)}
+/* the knob on the outer edge: how many are folded under the point, or a minus to fold them */
+.jm-knob{position:absolute;top:50%;width:22px;height:22px;margin-top:-11px;display:flex;align-items:center;justify-content:center;border-radius:50%;
+  border:1.5px solid var(--t);background:hsl(var(--card));color:hsl(var(--foreground));font:700 11.5px/1 Tajawal,sans-serif;cursor:pointer;transition:background-color .15s,color .15s,transform .15s;animation:jm-fade .3s var(--d,0ms) backwards}
+.jm-knob svg{width:12px;height:12px}
+.jm-node[data-side="-1"] .jm-knob{left:-11px}
+.jm-node[data-side="1"] .jm-knob{right:-11px}
+.jm-knob:hover{background:var(--tf);color:var(--ti);border-color:var(--tf);transform:scale(1.15)}
+/* the centre */
+.jm-root{position:absolute;left:0;top:0;width:118px;height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;
+  background:radial-gradient(circle at 30% 25%,#34349a,#191955 70%);color:#fff;font:800 20px/1.2 Tajawal,sans-serif;
+  box-shadow:0 0 0 7px hsl(var(--gold)/.22),0 0 0 1.5px hsl(var(--gold)/.8),0 22px 44px -20px #191955}
+.jm-root-star{position:absolute;left:9px;top:9px;width:100px;height:100px;color:hsl(var(--gold)/.5);pointer-events:none}
+.jm-root span{position:relative}
+.jm-root.is-sel{box-shadow:0 0 0 7px hsl(var(--gold)/.35),0 0 0 2px hsl(var(--gold)),0 22px 44px -20px #191955}
+/* the detail card's place: beside the map on the side its branch does not grow towards, under it on a phone.
+   The dock itself lets the canvas be dragged through it; only the card takes the pointer. */
+.jm-dock{position:absolute;z-index:10;display:flex;flex-direction:column;pointer-events:none}
+.jm-dock>*{pointer-events:auto;flex:0 1 auto;min-height:0}
+.jm-dock.is-l,.jm-dock.is-r{top:64px;bottom:12px;width:348px}
+.jm-dock.is-l{left:12px}
+.jm-dock.is-r{right:12px}
+.jm-dock.is-b{left:8px;right:8px;bottom:8px;top:56%;justify-content:flex-end}
+.jm-walk{box-shadow:0 12px 26px -12px hsl(var(--primary)/.75)}
+@media (prefers-reduced-motion:reduce){.jm-flow{animation:none;stroke-dasharray:none;stroke-opacity:0}.jm-body,.jm-knob,.jm-link{animation:none}}
