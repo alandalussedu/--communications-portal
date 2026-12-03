@@ -42,8 +42,9 @@ npx cap open ios
 5. **لا ترسل الملف ولا المفاتيح في أي محادثة، ولا تضعها في المستودع.**
 
 ## 5. Supabase (مرة واحدة)
-1. **الجدول:** افتح SQL Editor في Supabase، والصق محتوى `supabase/push_tokens.sql`، ثم Run.
-2. **دالة الإرسال `send-push`:**
+**أُنجز في 3 ديسمبر 2026:** جدول `push_tokens` أُنشئ ودالة `send-push` نُشرت (`verify_jwt` مغلق لأن الدالة تتحقق بنفسها وتقصر الإرسال على مدير المنصة). **المتبقي الخطوة 3 فقط: الأسرار.** إلى أن تُضاف ترد الدالة «الإشعارات غير مهيأة بعد».
+1. **الجدول:** افتح SQL Editor في Supabase، والصق محتوى `supabase/push_tokens.sql`، ثم Run. *(أُنجز)*
+2. **دالة الإرسال `send-push`:** *(أُنجزت)*
    - **إما من Terminal على الـ Mac:**
      ```bash
      brew install supabase/tap/supabase
