@@ -34,7 +34,18 @@ jobs:
       - name: Write the App Store Connect key (deleted at the end)
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+        # rebuilds a clean PEM from whatever was pasted (CRLF, spaces, missing header lines)
+        # and prints only its length, never the key
+        run: |
+          python3 - <<'PY'
+          import os, re
+          s = os.environ["ASC_KEY_P8"]
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", re.sub(r"-----[A-Z ]+-----", "", s))
+          lines = "\n".join(body[i:i + 64] for i in range(0, len(body), 64))
+          open(os.environ["KEY_PATH"], "w").write(f"-----BEGIN PRIVATE KEY-----\n{lines}\n-----END PRIVATE KEY-----\n")
+          print("secret has BEGIN line:", "BEGIN PRIVATE KEY" in s, "| key characters:", len(body))
+          PY
+          openssl pkey -in "$KEY_PATH" -noout && echo "key OK"
 
       - name: Archive (automatic signing through the API key)
         run: |
