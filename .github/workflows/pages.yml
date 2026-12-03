@@ -1,10 +1,10 @@
-# ينشر مجلد docs/ (الموقع الجاهز) على GitHub Pages عند كل دفع إلى main.
+# يبني الموقع من الكود على جهاز GitHub وينشره على GitHub Pages عند كل دفع إلى main.
+# من docs/ يُؤخذ ملفان فقط كما هما: public-data.json (تكتبه مهمة «نشر النسخة العامة») و.nojekyll.
 # فعّل: Settings → Pages → Source = GitHub Actions
 name: Deploy site
 on:
   push:
     branches: [main]
-    paths: ["docs/**"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,9 +21,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npx vite build
+      - run: cp docs/public-data.json docs/.nojekyll dist/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs
+          path: dist
       - id: deployment
         uses: actions/deploy-pages@v4
