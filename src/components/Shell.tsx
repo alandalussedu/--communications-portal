@@ -1,6 +1,6 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { type ReactNode as RN } from "react"
-import { BarChart3, BusFront, CalendarDays, FolderOpen, HandHeart, House, Loader2, Lock, LockOpen, Megaphone, PhoneCall, Route as RouteIcon, UserRound } from "lucide-react"
+import { BarChart3, BusFront, CalendarDays, Ellipsis, FolderOpen, HandHeart, House, Loader2, Lock, LockOpen, Megaphone, PhoneCall, Route as RouteIcon, UserRound } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { LOCKED_PAGES, useRouter, type Route } from "@/lib/router"
 import { useStore } from "@/data/store"
@@ -9,6 +9,7 @@ import { LOGO_WHITE } from "@/assets/logo"
 import { Chevrons, Dot, Octagram } from "./common"
 import { LatticeCanvas, Pill, useSlidingPill } from "@/lib/motion"
 import { EditorLogin } from "./EditorLogin"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 
 // رابط دخول المشرف (اختياري). فارغ = لا تظهر الأيقونة. في نسخة GitHub لا يوجد تعديل حي.
 const ADMIN_URL = ""
@@ -25,6 +26,37 @@ const NAV: { page: Route["page"]; label: string; short: string; icon: typeof Hou
   { page: "transport", label: "النقل المدرسي", short: "النقل", icon: BusFront },
   { page: "indicators", label: "الأداء والتطوير", short: "الأداء", icon: BarChart3, also: LOCKED_PAGES, locked: true },
 ]
+
+/** Phone tab bar, right to left: four tabs around home in the middle; every other section opens from «المزيد». */
+const PHONE_BAR: Route["page"][] = ["social", "library", "overview", "contacts"]
+const PHONE_MORE: Route["page"][] = ["calendar", "csr", "journey", "transport", "indicators"]
+
+function PhoneTab({ icon: Icon, label, title, active, locked, onClick, tall, home }: { icon: typeof House; label: string; title?: string; active: boolean; locked?: boolean; onClick: () => void; tall?: boolean; home?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      aria-label={title}
+      className={cn("relative z-10 flex w-full flex-col items-center justify-center gap-0.5 text-[11px] transition-colors", tall ? "h-20 rounded-2xl text-[13px]" : "h-14", active ? "font-bold text-primary" : "text-muted-foreground", tall && active && "bg-primary/10")}
+    >
+      <span className="inline-flex h-9 w-14 items-center justify-center">
+        {home ? (
+          // home: the same slot as the other tabs, set apart only by the navy circle and gold icon
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-band text-gold ring-2 ring-gold">
+            <Icon className="h-[22px] w-[22px]" aria-hidden="true" />
+          </span>
+        ) : (
+          <Icon className="h-[26px] w-[26px]" aria-hidden="true" />
+        )}
+      </span>
+      <span className="inline-flex items-center gap-1 leading-tight">
+        {label}
+        {locked && <Lock className="h-3 w-3 opacity-70" aria-hidden="true" />}
+      </span>
+    </button>
+  )
+}
 
 export function SyncStatus({ onBand = false }: { onBand?: boolean }) {
   const { connection, allLoaded, lastSync, snapshotAt } = useStore()
@@ -84,7 +116,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const { route, go } = useRouter()
   const { vault } = useStore()
   const open = vault.status === "unlocked"
-  const activeKey = NAV.find((n) => route.page === n.page || n.also?.includes(route.page))?.page
+  const isActive = (n: (typeof NAV)[number]) => route.page === n.page || !!n.also?.includes(route.page)
+  const activeKey = NAV.find(isActive)?.page
+  const moreActive = PHONE_MORE.includes(activeKey as Route["page"])
+  const [more, setMore] = useState(false)
   const dock = useSlidingPill<HTMLUListElement>(activeKey)
   const bar = useSlidingPill<HTMLUListElement>(activeKey)
   const badge: Partial<Record<Route["page"], RN>> = {}
@@ -145,40 +180,39 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </nav>
 
-      {/* phones: a fixed tab bar at the bottom, as in a native app */}
+      {/* phones: five tabs at the bottom as in a native app; home in the middle, the rest under «المزيد» */}
       <nav
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
         aria-label="أقسام المنصة"
       >
-        <ul ref={bar.ref} className="relative mx-auto grid max-w-[760px] grid-cols-9">
-          <Pill box={bar.box && { ...bar.box, x: bar.box.x + (bar.box.w - 48) / 2, y: 8, w: 48, h: 32 }} ready={bar.ready} className="rounded-full bg-primary/10" />
-          {NAV.map((n) => {
-            const active = route.page === n.page || n.also?.includes(route.page)
+        <ul ref={bar.ref} className="relative mx-auto grid max-w-[560px] grid-cols-5">
+          <Pill box={activeKey !== "overview" && bar.box ? { ...bar.box, x: bar.box.x + (bar.box.w - 56) / 2, y: 3, w: 56, h: 36 } : null} ready={bar.ready} className="rounded-full bg-primary/10" />
+          {PHONE_BAR.map((page) => {
+            const n = NAV.find((x) => x.page === page)!
+            const active = isActive(n)
             const Icon = n.icon
-            return (
-              <li key={n.page}>
-                <button
-                  type="button"
-                  onClick={() => go({ page: n.page } as Route)}
-                  aria-current={active ? "page" : undefined}
-                  aria-label={n.label}
-                  className={cn("relative z-10 flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] transition-colors min-[400px]:text-[12px]", active ? "font-bold text-primary" : "text-muted-foreground")}
-                >
-                  <span className="relative inline-flex h-8 w-12 items-center justify-center rounded-full">
-                    <Icon className="h-[22px] w-[22px]" aria-hidden="true" />
-                    {badge[n.page] && <span className="absolute -end-2 -top-1">{badge[n.page]}</span>}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    {n.short}
-                    {n.locked && !open && <Lock className="h-3 w-3 opacity-70" aria-hidden="true" />}
-                  </span>
-                </button>
-              </li>
-            )
+            return <li key={page}><PhoneTab icon={Icon} label={n.short} title={n.label} active={active} locked={n.locked && !open} onClick={() => go({ page: n.page } as Route)} home={page === "overview"} /></li>
           })}
+          <li>
+            <PhoneTab icon={Ellipsis} label="المزيد" active={moreActive} onClick={() => setMore(true)} />
+          </li>
         </ul>
       </nav>
+      <Sheet open={more} onOpenChange={setMore}>
+        <SheetContent side="bottom" className="rounded-t-3xl px-4 pt-5 md:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}>
+          <SheetHeader className="text-start">
+            <SheetTitle>المزيد</SheetTitle>
+            <SheetDescription className="sr-only">بقية أقسام المنصة</SheetDescription>
+          </SheetHeader>
+          <ul className="mt-4 grid grid-cols-3 gap-y-2">
+            {PHONE_MORE.map((page) => {
+              const n = NAV.find((x) => x.page === page)!
+              return <li key={page}><PhoneTab icon={n.icon} label={n.label} active={isActive(n)} locked={n.locked && !open} onClick={() => (setMore(false), go({ page: n.page } as Route))} tall /></li>
+            })}
+          </ul>
+        </SheetContent>
+      </Sheet>
 
       <main className="gutter relative mx-auto max-w-[1200px] pb-16">
         <div key={route.page} className="page-enter">{children}</div>
