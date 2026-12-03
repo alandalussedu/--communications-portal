@@ -25,6 +25,26 @@ npx cap sync ios
 npx cap open ios
 ```
 
+## 2ب. البناء السحابي بلا Xcode على الجهاز (GitHub Actions)
+يبني التطبيق على جهاز macOS من GitHub ويرفعه إلى TestFlight (`.github/workflows/ios.yml`)، فلا يلزم Xcode ولا مساحة على جهازك. المستودع عام، فدقائق macOS مجانية.
+
+**مرة واحدة:**
+1. سجّل المعرّف `sa.edu.andalus.portal` في developer.apple.com ← Certificates, IDs & Profiles ← Identifiers، وفعّل فيه **Push Notifications**.
+2. أنشئ التطبيق في App Store Connect (الخطوة 1 من القسم 6).
+3. **مفتاح App Store Connect API:** App Store Connect ← Users and Access ← Integrations ← App Store Connect API ← Team Keys ← **+**. الاسم «GitHub iOS»، والصلاحية **Admin** (يلزم للتوقيع التلقائي السحابي). نزّل ملف `.p8` (مرة واحدة فقط) وسجّل **Key ID** و**Issuer ID** من الصفحة نفسها.
+4. في GitHub: المستودع ← Settings ← Secrets and variables ← Actions ← New repository secret، وأضف بنفسك:
+
+   | الاسم | القيمة |
+   |---|---|
+   | `ASC_KEY_ID` | Key ID |
+   | `ASC_ISSUER_ID` | Issuer ID |
+   | `ASC_KEY_P8` | محتوى ملف `.p8` كاملًا، بما فيه سطرا BEGIN وEND |
+   | `APPLE_TEAM_ID` | Team ID من صفحة Membership |
+
+   **لا ترسل شيئًا منها في محادثة ولا تضعه في المستودع.**
+
+**كل نسخة:** Actions ← **iOS TestFlight** ← Run workflow (نحو 15 دقيقة). رقم البناء = رقم التشغيل تلقائيًا. بعد أن تعالجها Apple تظهر في TestFlight: أضف نفسك مختبِرًا داخليًا (القسم 6، الخطوة 3) وثبّتها من تطبيق TestFlight على جوالك.
+
 ## 3. التوقيع والقدرات في Xcode (مرة واحدة)
 1. من القائمة الجانبية اختر **App**، ثم الهدف **App**، ثم تبويب **Signing & Capabilities**.
 2. **Team:** اختر حسابك في Apple Developer، وأبقِ «Automatically manage signing» مفعّلًا.
