@@ -205,7 +205,7 @@ export type Meta = {
   sources: SourceInfo[]
 }
 
-export type CollectionName = "branches" | "indicators" | "stages" | "files" | "meta" | "syncLog" | "settings" | "alertState" | "socialAccounts" | "socialReadings" | "remedialFiles" | "remedialStages" | "remedialRows" | "remedialMonthly" | "remedialLog" | "remedialSync" | "events" | "competitors" | "competitorsMeta" | "complaintReports" | "csrInitiatives" | "csrPartners" | "pbxOfficers" | "pbxReports" | "pbxBranchReports" | "pbxDirectory" | "csrPlans" | "studentCounts" | "journey"
+export type CollectionName = "branches" | "indicators" | "stages" | "files" | "meta" | "syncLog" | "settings" | "alertState" | "socialAccounts" | "socialReadings" | "remedialFiles" | "remedialStages" | "remedialRows" | "remedialMonthly" | "remedialLog" | "remedialSync" | "events" | "competitors" | "competitorsMeta" | "complaintReports" | "csrInitiatives" | "csrPartners" | "pbxOfficers" | "pbxReports" | "pbxBranchReports" | "pbxDirectory" | "csrPlans" | "studentCounts" | "journey" | "websiteNews"
 
 /* ------------------------------------------------------------ branch CSR plans, read from «PROJECTS 2027» in each branch file */
 export type CsrPlanStep = { action: string; owner: string; date: string; dateIso: string | null; dateFlag: "before-year" | null; budget: string; budgetNum: number | null; item: string; tech: string; reply: string; row: number }
@@ -668,3 +668,15 @@ export type JourneyNode = {
 /** «عندي موقف»: an everyday situation that jumps straight to its procedure */
 export type JourneySituation = { id: string; kind: "situation"; title: string; target: string; order: number; updatedAt?: string }
 export type JourneyDoc = JourneyNode | JourneySituation
+
+/** «أخبار الموقع»: how many news items each branch put on the website in a month, entered by hand (editors and the owner only) */
+export type WebsiteNews = {
+  /** YYYY-MM */
+  id: string
+  month: string
+  /** branch slug → items; a branch left blank is not in the map («لم يُسجَّل»), 0 means none were published */
+  counts: Record<string, number>
+  /** optional links to the items, by branch slug */
+  links?: Record<string, string[]>
+  updatedAt: string
+}

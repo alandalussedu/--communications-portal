@@ -19,6 +19,7 @@ import { MembersPage } from "@/pages/MembersPage"
 import { CsrPage } from "@/pages/CsrPage"
 import { JourneyPage } from "@/pages/JourneyPage"
 import { ComplaintsPage } from "@/pages/ComplaintsPage"
+import { NewsPage } from "@/pages/NewsPage"
 import { PbxPage } from "@/pages/PbxPage"
 import { StudentsPage } from "@/pages/students/StudentsPage"
 import { DisplayPage } from "@/pages/DisplayPage"
@@ -91,6 +92,8 @@ function lockedPage(route: ReturnType<typeof useRouter>["route"], nonce: number)
       return <PbxPage key={nonce} />
     case "pbx-branches":
       return <PbxPage key={nonce} tab="branches" />
+    case "news":
+      return <NewsPage key={nonce} />
     case "students":
       return <StudentsPage key={nonce} />
     case "display":

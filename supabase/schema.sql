@@ -46,9 +46,10 @@ create or replace function public.owner_collection(c text) returns boolean
 
 -- مجموعات لفريق الإدارة ومدير المنصة فقط (editor, owner): لا يقرؤها مسؤول التواصل (viewer)، والشاشة لا تقرأ منها إلا ما في screen_collection.
 -- pbxBranchReports وpbxDirectory: تبويب «الفروع» في السنترال، فيه أسماء موظفي الفروع وأداء تحويلاتهم (قرار مدير المنصة)
+-- websiteNews: تبويب «أخبار الموقع»، أعداد أخبار كل فرع على الموقع شهريًا تُدخل يدويًا (قرار مدير المنصة)
 create or replace function public.editor_collection(c text) returns boolean
   language sql immutable
-  as $$ select c in ('pbxBranchReports', 'pbxDirectory') $$;
+  as $$ select c in ('pbxBranchReports', 'pbxDirectory', 'websiteNews') $$;
 
 -- ما تقرؤه حسابات «شاشة» (للقراءة فقط) فوق المجموعات العامة، ولا شيء غيره.
 -- csrPlans لعرض «المسؤولية المجتمعية» وindicators لعرض «رضا العملاء وجودة التواصل» في شاشة العرض (بإذن مدير المنصة)
