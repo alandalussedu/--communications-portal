@@ -29,10 +29,11 @@ npx cap open ios
 يبني التطبيق على جهاز macOS من GitHub ويرفعه إلى TestFlight (`.github/workflows/ios.yml`)، فلا يلزم Xcode ولا مساحة على جهازك. المستودع عام، فدقائق macOS مجانية.
 
 **مرة واحدة:**
-1. سجّل المعرّف `sa.edu.andalus.portal` في developer.apple.com ← Certificates, IDs & Profiles ← Identifiers، وفعّل فيه **Push Notifications**.
-2. أنشئ التطبيق في App Store Connect (الخطوة 1 من القسم 6).
-3. **مفتاح App Store Connect API:** App Store Connect ← Users and Access ← Integrations ← App Store Connect API ← Team Keys ← **+**. الاسم «GitHub iOS»، والصلاحية **Admin** (يلزم للتوقيع التلقائي السحابي). نزّل ملف `.p8` (مرة واحدة فقط) وسجّل **Key ID** و**Issuer ID** من الصفحة نفسها.
-4. في GitHub: المستودع ← Settings ← Secrets and variables ← Actions ← New repository secret، وأضف بنفسك:
+1. سجّل جهاز iPhone واحدًا على الأقل في developer.apple.com ← Devices (الـ UDID من Finder بعد توصيل الجوال: اضغط السطر الرمادي تحت اسمه). بدونه يفشل البناء بـ «Your team has no devices». **أُنجز:** جوال المدير مسجّل.
+2. سجّل المعرّف `sa.edu.andalus.portal` في developer.apple.com ← Certificates, IDs & Profiles ← Identifiers، وفعّل فيه **Push Notifications**.
+3. أنشئ التطبيق في App Store Connect (الخطوة 1 من القسم 6).
+4. **مفتاح App Store Connect API:** App Store Connect ← Users and Access ← Integrations ← App Store Connect API ← Team Keys ← **+**. الاسم «GitHub iOS»، والصلاحية **Admin** (يلزم للتوقيع التلقائي السحابي). نزّل ملف `.p8` (مرة واحدة فقط) وسجّل **Key ID** و**Issuer ID** من الصفحة نفسها.
+5. في GitHub: المستودع ← Settings ← Secrets and variables ← Actions ← New repository secret، وأضف بنفسك:
 
    | الاسم | القيمة |
    |---|---|
@@ -43,7 +44,11 @@ npx cap open ios
 
    **لا ترسل شيئًا منها في محادثة ولا تضعه في المستودع.**
 
-**كل نسخة:** Actions ← **iOS TestFlight** ← Run workflow (نحو 15 دقيقة). رقم البناء = رقم التشغيل تلقائيًا. بعد أن تعالجها Apple تظهر في TestFlight: أضف نفسك مختبِرًا داخليًا (القسم 6، الخطوة 3) وثبّتها من تطبيق TestFlight على جوالك.
+**أُنجز كل ما سبق في 3 ديسمبر 2026:** أول نسخة (البناء 3) في TestFlight، ومجموعة المختبرين الداخليين «الفريق» بتوزيع تلقائي (كل بناء جديد يصلها وحده)، وأول مختبر فيها حساب أحمد الحطيبي (Admin في الفريق).
+
+**كل نسخة:** Actions ← **iOS TestFlight** ← Run workflow (نحو 15 دقيقة). رقم البناء = رقم التشغيل تلقائيًا. بعد أن تعالجها Apple تصل مجموعة «الفريق» وتظهر في تطبيق TestFlight. لإضافة مختبر: يُضاف أولًا في Users and Access ثم إلى المجموعة.
+
+**ابتداءً من أبريل 2027** تشترط Apple البناء بـ iOS 27 SDK (Xcode 27)، والبناء يستخدم Xcode الافتراضي في `macos-26` (26.6 حاليًا)؛ إن رُفض الرفع حينها فاختر Xcode 27 في الملف أو انقل إلى صورة أحدث.
 
 ## 3. التوقيع والقدرات في Xcode (مرة واحدة)
 1. من القائمة الجانبية اختر **App**، ثم الهدف **App**، ثم تبويب **Signing & Capabilities**.
