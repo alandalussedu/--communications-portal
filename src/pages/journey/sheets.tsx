@@ -58,7 +58,7 @@ export function NodeSheet({ initial, parent, tree, all, onClose, onSaved, onDele
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-        <SheetHeader className="pe-8 text-start">
+        <SheetHeader className="pe-12 text-start">
           <SheetTitle className="text-start text-[22px] font-bold">{initial ? `تعديل ${what}` : `إضافة ${what}`}</SheetTitle>
           <SheetDescription className="text-start text-[15px]">{under && !initial ? `تحت «${under}». ` : ""}العنوان وحده مطلوب، والباقي يُملأ حين يُعرف.</SheetDescription>
         </SheetHeader>
@@ -181,7 +181,7 @@ export function SituationSheet({ initial, tree, count, onClose }: { initial: Jou
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-        <SheetHeader className="pe-8 text-start">
+        <SheetHeader className="pe-12 text-start">
           <SheetTitle className="text-start text-[22px] font-bold">{initial ? "تعديل موقف" : "إضافة موقف"}</SheetTitle>
           <SheetDescription className="text-start text-[15px]">موقف يتكرر على الموظف، والمكان الذي يجد فيه إجراءه.</SheetDescription>
         </SheetHeader>

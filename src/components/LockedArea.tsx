@@ -107,7 +107,7 @@ function SubNav() {
       </div>
       <Sheet open={changing} onOpenChange={setChanging}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-          <SheetHeader className="pe-8 text-start">
+          <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">تغيير كلمة المرور</SheetTitle>
             <SheetDescription className="text-start text-[15px]">
               تتغيّر الكلمة لكل من يفتح القسم، والبيانات تبقى كما هي. بعد التغيير لن تعمل الكلمة القديمة.

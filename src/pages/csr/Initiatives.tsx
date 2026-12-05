@@ -406,7 +406,7 @@ export function InitiativeSheet({ initial, prefill, defaultBranch, onClose, onSa
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-2xl" dir="rtl">
-        <SheetHeader className="pe-8 text-start">
+        <SheetHeader className="pe-12 text-start">
           <SheetTitle className="text-start text-[22px] font-bold">{initial ? "تعديل المبادرة" : "مبادرة جديدة"}</SheetTitle>
           <SheetDescription className="text-start text-[15px]">الخطة أولًا، ثم بيانات التنفيذ والشواهد بعد تنفيذها.</SheetDescription>
         </SheetHeader>

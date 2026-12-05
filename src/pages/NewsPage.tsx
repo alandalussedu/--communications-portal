@@ -103,7 +103,7 @@ export function NewsPage() {
 
       <Sheet open={editing} onOpenChange={setEditing}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-2xl" dir="rtl">
-          <SheetHeader className="pe-8 text-start">
+          <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">أخبار {monthLabel(month)}</SheetTitle>
             <SheetDescription className="text-start text-[15px]">
               اكتب عدد الأخبار التي نشرها كل فرع على الموقع هذا الشهر. اكتب 0 للفرع الذي لم ينشر، واترك الخانة فارغة إن لم تعرف بعد. الروابط اختيارية.

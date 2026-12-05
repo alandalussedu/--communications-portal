@@ -121,7 +121,7 @@ function PartnerSheet({ initial, onClose }: { initial: CsrPartner | null; onClos
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-        <SheetHeader className="pe-8 text-start">
+        <SheetHeader className="pe-12 text-start">
           <SheetTitle className="text-start text-[22px] font-bold">{initial ? "تعديل الشراكة" : "شراكة جديدة"}</SheetTitle>
           <SheetDescription className="text-start text-[15px]">بيانات الجهة ومرحلتها وتقييم الإدارة لها.</SheetDescription>
         </SheetHeader>

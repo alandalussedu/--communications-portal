@@ -179,7 +179,7 @@ export function SocialPage({ mode = "accounts" }: { mode?: "accounts" | "whatsap
 
       <Sheet open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-          <SheetHeader className="pe-8 text-start">
+          <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">
               {editing?.kind === "readings" ? "تسجيل أرقام الشهر" : editing?.item ? "تعديل الحساب" : "إضافة حساب"}
             </SheetTitle>

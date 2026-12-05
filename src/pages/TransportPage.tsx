@@ -451,13 +451,13 @@ function CampusSheet({ data, campus, missing, cityName, onClose }: { data: Trans
       <Sheet open onOpenChange={(o) => !o && onClose()}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-xl" dir="rtl">
           {!campus ? (
-            <SheetHeader className="pe-8 text-start">
+            <SheetHeader className="pe-12 text-start">
               <SheetTitle className="text-start text-[22px] font-bold">المجمع غير موجود</SheetTitle>
               <SheetDescription className="text-start text-[15px]">هذا الرابط لمجمع ليس في القائمة المنشورة حاليًا.</SheetDescription>
             </SheetHeader>
           ) : (
             <>
-              <SheetHeader className="pe-8 text-start">
+              <SheetHeader className="pe-12 text-start">
                 <SheetTitle className="text-start text-[22px] font-extrabold leading-snug">{campus.name}</SheetTitle>
                 <SheetDescription className="text-start text-[15px]">
                   {cityName(campus.cityId)} · <span className="num">{formatNumber(campus.districts.length)}</span> حيًّا معتمدًا · العام الدراسي <span className="num">{data.year}</span>م

@@ -148,7 +148,7 @@ export function StudentsPage() {
       )}
       <Sheet open={uploading} onOpenChange={setUploading}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-xl" dir="rtl">
-          <SheetHeader className="pe-8 text-start">
+          <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">رفع ملف أعداد الطلاب</SheetTitle>
             <SheetDescription className="text-start text-[15px]">
               ملف «مؤشرات أعداد الطلاب» كما يخرج من التقرير في{" "}
@@ -162,7 +162,7 @@ export function StudentsPage() {
       {counts && (
         <Sheet open={editingTarget} onOpenChange={setEditingTarget}>
           <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-xl" dir="rtl">
-            <SheetHeader className="pe-8 text-start">
+            <SheetHeader className="pe-12 text-start">
               <SheetTitle className="text-start text-[22px] font-bold">مستهدف العام القادم · <bdi dir="ltr">{yearLabel(targetYear)}</bdi></SheetTitle>
               <SheetDescription className="text-start text-[15px]">
                 يُدخل يدويًا لكل فرع، وليس من ملف Excel. الإجمالي يُجمع تلقائيًا، والبطاقة تعرض الإجمالي فقط. يبقى المستهدف كما هو عند رفع سحب جديد.

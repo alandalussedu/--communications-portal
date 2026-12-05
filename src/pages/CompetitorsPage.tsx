@@ -434,7 +434,7 @@ function Detail({ c, baseline }: { c: Competitor; baseline: Competitor | null })
   const k = completeness(c)
   return (
     <div className="pb-6">
-      <SheetHeader className="pe-8 text-start">
+      <SheetHeader className="pe-12 text-start">
         <span className="flex flex-wrap gap-1.5">
           {c.baseline && <Pill tone="brand">مرجع المقارنة</Pill>}
           {c.suggested && <Pill tone="gold">مقترحة · بلا بيانات بعد</Pill>}

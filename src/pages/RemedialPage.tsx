@@ -430,7 +430,7 @@ function RefreshSheet({ open, onClose }: { open: boolean; onClose: () => void })
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-        <SheetHeader className="pe-8 text-start">
+        <SheetHeader className="pe-12 text-start">
           <SheetTitle className="text-start text-[22px] font-bold">تحديث الخطط العلاجية</SheetTitle>
           <SheetDescription className="text-start text-[15px]">المنصة لا تقرأ ملفات Google بنفسها، ولا تكتب فيها شيئًا.</SheetDescription>
         </SheetHeader>

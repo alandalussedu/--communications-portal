@@ -167,7 +167,7 @@ export function HomeHero({ children }: { children: ReactNode }) {
       {canEdit && (
         <Sheet open={editing} onOpenChange={setEditing}>
           <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-            <SheetHeader className="pe-8 text-start">
+            <SheetHeader className="pe-12 text-start">
               <SheetTitle className="text-start text-[22px] font-bold">شريط الترحيب</SheetTitle>
               <SheetDescription className="text-start text-[15px]">النص والفيديو في أعلى الصفحة الرئيسية. يظهر التعديل لكل من يفتح المنصة.</SheetDescription>
             </SheetHeader>
@@ -232,7 +232,8 @@ function HeroEditor({ hero, onDone }: { hero: HeroSettings | undefined; onDone: 
   const [note, setNote] = useState<{ tone: "bad" | "warn"; text: string } | null>(null)
   const [assets, setAssets] = useState<AssetsNs | null | undefined>(undefined)
   const fileRef = useRef<HTMLInputElement>(null)
-  const poster = blobUrl(hero?.posterId)
+  // outside Claude the asset store is not there: preview the still the page itself shows
+  const [poster, setPoster] = useState<string | null>(() => sources(blobUrl(hero?.posterId), SITE_POSTER, standalonePage())[0] ?? null)
   const inputCls = "h-10 w-full rounded-md border border-input bg-card px-3 text-[16px] outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 
   useEffect(() => {
@@ -303,8 +304,8 @@ function HeroEditor({ hero, onDone }: { hero: HeroSettings | undefined; onDone: 
           <Film className="h-4 w-4" aria-hidden="true" />
           فيديو الخلفية
         </h3>
-        <div className="relative aspect-video overflow-hidden rounded-xl border hero-band">
-          {poster ? <img src={poster} alt="الصورة الثابتة للفيديو الحالي" className="h-full w-full object-cover" /> : (
+        <div className="relative aspect-video overflow-hidden rounded-xl border hero-band" style={{ minHeight: 0 }}>
+          {poster ? <img src={poster} alt="الصورة الثابتة للفيديو الحالي" onError={() => setPoster(null)} className="h-full w-full object-cover" /> : (
             <span className="flex h-full items-center justify-center gap-2 text-[14px] text-white/85">
               <ImageOff className="h-4 w-4" aria-hidden="true" />
               {hero?.videoId ? "لا توجد صورة ثابتة" : "لا يوجد فيديو: تظهر خلفية بألوان الهوية"}

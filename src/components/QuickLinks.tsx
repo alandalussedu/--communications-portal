@@ -53,7 +53,7 @@ export function QuickLinks() {
       {canEdit && (
         <Sheet open={editing} onOpenChange={setEditing}>
           <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-            <SheetHeader className="pe-8 text-start">
+            <SheetHeader className="pe-12 text-start">
               <SheetTitle className="text-start text-[22px] font-bold">الروابط السريعة</SheetTitle>
               <SheetDescription className="text-start text-[15px]">اختر حتى {MAX} عناصر من المكتبة، ورتّبها. يظهر التعديل لكل من يفتح الصفحة الرئيسية.</SheetDescription>
             </SheetHeader>

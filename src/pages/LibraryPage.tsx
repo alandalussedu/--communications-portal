@@ -293,7 +293,7 @@ export function LibraryPage({ section: routeSection }: { section?: string }) {
 
       <Sheet open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-          <SheetHeader className="pe-8 text-start">
+          <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">
               {editing === "new" ? "إضافة ملف إلى المكتبة" : editing === "synonyms" ? "مرادفات البحث" : "تعديل الملف"}
             </SheetTitle>

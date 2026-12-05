@@ -242,7 +242,7 @@ export function CalendarPage() {
             <EventDetail occ={panel.occ} canEdit={canEdit} onEdit={() => setPanel({ kind: "edit", ev: panel.occ.ev })} />
           ) : (
             <>
-              <SheetHeader className="pe-8 text-start">
+              <SheetHeader className="pe-12 text-start">
                 <SheetTitle className="text-start text-[22px] font-bold">{panel?.kind === "edit" ? "تعديل الحدث" : "إضافة حدث"}</SheetTitle>
                 <SheetDescription className="text-start text-[15px]">يظهر الحدث لكل من يفتح المنصة في تبويب تقويم التواصل.</SheetDescription>
               </SheetHeader>
@@ -508,7 +508,7 @@ function EventDetail({ occ, canEdit, onEdit }: { occ: Occurrence; canEdit: boole
   const rep = repeatLabel(ev.repeat)
   return (
     <div>
-      <SheetHeader className="pe-8 text-start">
+      <SheetHeader className="pe-12 text-start">
         <span className="inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-bold" style={{ background: `hsl(var(${t.tone.soft}))`, color: `hsl(var(${t.tone.ink}))` }}>
           <span className="h-2 w-2 rounded-full" style={dotStyle(ev.type)} aria-hidden="true" />
           {t.label}

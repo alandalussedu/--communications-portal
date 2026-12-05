@@ -159,7 +159,7 @@ export function MembersPage() {
 
       <Sheet open={adding} onOpenChange={setAdding}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-md" dir="rtl">
-          <SheetHeader className="pe-8 text-start">
+          <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">إضافة مستخدم</SheetTitle>
             <SheetDescription className="text-start text-[15px]">تُنشأ له كلمة مرور مؤقتة تظهر لك مرة واحدة، فأرسلها له على انفراد.</SheetDescription>
           </SheetHeader>
@@ -176,7 +176,7 @@ export function MembersPage() {
       <SecretDialog secret={secret} onClose={() => setSecret(null)} />
       <Sheet open={pushing} onOpenChange={setPushing}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg" dir="rtl">
-          <SheetHeader className="pe-8 text-start">
+          <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">إرسال إشعار</SheetTitle>
             <SheetDescription className="text-start text-[15px]">يصل إلى أجهزة من ثبّت تطبيق البوابة وسمح بالإشعارات.</SheetDescription>
           </SheetHeader>
@@ -248,7 +248,7 @@ function SecretDialog({ secret, onClose }: { secret: { name: string; phone: stri
   return (
     <Sheet open onOpenChange={(o) => !o && (setCopied(false), onClose())}>
       <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-md" dir="rtl">
-        <SheetHeader className="pe-8 text-start">
+        <SheetHeader className="pe-12 text-start">
           <SheetTitle className="text-start text-[22px] font-bold">كلمة المرور المؤقتة</SheetTitle>
           <SheetDescription className="text-start text-[15px]">تظهر الآن فقط ولا تُحفظ في أي مكان. انسخ الرسالة وأرسلها إلى {secret.name} على انفراد.</SheetDescription>
         </SheetHeader>

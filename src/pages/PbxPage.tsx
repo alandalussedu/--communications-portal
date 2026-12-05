@@ -184,7 +184,7 @@ export function PbxPage({ tab = "officers" }: { tab?: "officers" | "branches" })
       {canEdit && (
         <Sheet open={sheet !== null} onOpenChange={(o) => !o && setSheet(null)}>
           <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-2xl" dir="rtl">
-            <SheetHeader className="pe-8 text-start">
+            <SheetHeader className="pe-12 text-start">
               <SheetTitle className="text-start text-[22px] font-bold">{sheet === "upload" ? "رفع تقرير 3CX" : sheet === "directory" ? "دليل التحويلات" : "المسؤولون والتحويلات"}</SheetTitle>
               <SheetDescription className="text-start text-[15px]">
                 {sheet === "upload"

@@ -162,7 +162,7 @@ export function ForcePasswordChange() {
   const open = !!session && member.enabled && member.checked && member.mustChange
   return (
     <Sheet open={open}>
-      <SheetContent side="bottom" className="mx-auto max-h-[100dvh] max-w-lg overflow-y-auto rounded-t-2xl [&>button]:hidden" dir="rtl" onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
+      <SheetContent side="bottom" className="mx-auto max-h-[calc(100dvh-env(safe-area-inset-top,0px))] max-w-lg overflow-y-auto rounded-t-2xl" hideClose dir="rtl" onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
         <SheetHeader className="text-start">
           <SheetTitle className="flex items-center gap-2 text-start text-[22px] font-bold">
             <ShieldCheck className="h-6 w-6 text-primary" aria-hidden="true" />
@@ -170,7 +170,7 @@ export function ForcePasswordChange() {
           </SheetTitle>
           <SheetDescription className="text-start text-[15px]">دخلت بكلمة مرور مؤقتة. اختر كلمة مرور جديدة لا يعرفها غيرك قبل المتابعة.</SheetDescription>
         </SheetHeader>
-        <div className="mt-5 pb-[env(safe-area-inset-bottom)]">
+        <div className="mt-5">
           <ChangePasswordForm first />
           <button type="button" onClick={() => void signOut()} className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[15px] text-muted-foreground hover:bg-accent">
             <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -212,7 +212,7 @@ export function EditorLogin({ onBand = false }: { onBand?: boolean }) {
       </button>
       <Sheet open={open} onOpenChange={(o) => (setOpen(o), setChanging(false))}>
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-md" dir="rtl">
-          <SheetHeader className="pe-8 text-start">
+          <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">{signedIn ? "حسابي" : "تسجيل الدخول"}</SheetTitle>
             <SheetDescription className="text-start text-[15px]">
               {signedIn ? "حسابك في بوابة التواصل المؤسسي." : "لمسؤولي التواصل وفريق إدارة التواصل المؤسسي. تصفّح المنصة العام لا يحتاج دخولًا."}

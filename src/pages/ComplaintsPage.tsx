@@ -138,7 +138,7 @@ export function ComplaintsPage() {
       {canEdit && (
         <Sheet open={uploading} onOpenChange={setUploading}>
           <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-3xl" dir="rtl">
-            <SheetHeader className="pe-8 text-start">
+            <SheetHeader className="pe-12 text-start">
               <SheetTitle className="text-start text-[22px] font-bold">رفع تقارير الشكاوى</SheetTitle>
               <SheetDescription className="text-start text-[15px]">تتعرف المنصة على الفرع والشهر من عنوان كل ملف، وتعرضها هنا لتأكيدها قبل الحفظ.</SheetDescription>
             </SheetHeader>
