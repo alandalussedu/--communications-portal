@@ -122,7 +122,7 @@ export function backendRuntime(): { kind: "supabase"; use: (name: string) => Pro
     kind: "supabase",
     async use(name: string) {
       if (name === "db") {
-        // a quick read proves the project answers; otherwise the store falls back to public-data.json
+        // a quick read proves the project answers (signed out it returns no rows, not an error); otherwise the store shows «unavailable»
         const { error } = await sb.from("docs").select("id").limit(1)
         if (error) return null
         return makeDb(sb)
@@ -132,7 +132,9 @@ export function backendRuntime(): { kind: "supabase"; use: (name: string) => Pro
           canEdit: async () => (await sb.rpc("is_editor")).data === true,
           isOwner: async () => (await sb.rpc("is_owner")).data === true,
           me: async () => {
-            const { data } = await sb.rpc("me")
+            // a failed call throws, so «not a member» (no row) is never mistaken for «no connection»
+            const { data, error } = await sb.rpc("me")
+            if (error) throw error
             return (Array.isArray(data) ? data[0] : data) ?? null
           },
         }
@@ -168,6 +170,14 @@ export function useSession(): Session | null | undefined {
     return () => data.subscription.unsubscribe()
   }, [])
   return session
+}
+
+/** The signed-in account's id, or null. */
+export async function sessionUserId(): Promise<string | null> {
+  const sb = supabase()
+  if (!sb) return null
+  const { data } = await sb.auth.getSession()
+  return data.session?.user.id ?? null
 }
 
 export async function signIn(phoneInput: string, password: string): Promise<string | null> {

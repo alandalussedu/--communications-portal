@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Eye, EyeOff, Fingerprint, KeyRound, Loader2, LogOut, ScanFace, ShieldCheck, UserRound, UserRoundCheck, Users } from "lucide-react"
+import { Eye, EyeOff, Fingerprint, KeyRound, Loader2, LogOut, ScanFace, UserRound, UserRoundCheck, Users } from "lucide-react"
 import { toast } from "sonner"
 import { backendConfigured, changeMyPassword, normalizePhone, signIn, signOut, useSession } from "@/lib/backend"
 import { useStore, type MemberRole } from "@/data/store"
@@ -42,7 +42,7 @@ function useBiometry(key: unknown = 0) {
 }
 const BioIcon = ({ label, className }: { label: string; className?: string }) => (label === "بصمة الإصبع" ? <Fingerprint className={className} aria-hidden="true" /> : <ScanFace className={className} aria-hidden="true" />)
 
-/** Mobile number + password. Used in the header sheet and in place of the old shared password. */
+/** Mobile number + password. Used on the sign-in screen (AuthGate) and in the header sheet inside Claude. */
 export function LoginForm({ onDone }: { onDone?: () => void }) {
   const [phone, setPhone] = useState("")
   const [password, setPassword] = useState("")
@@ -155,33 +155,6 @@ export function ChangePasswordForm({ onDone, first = false }: { onDone?: () => v
   )
 }
 
-/** First sign-in with a temporary password: nothing else opens until it is changed. */
-export function ForcePasswordChange() {
-  const session = useSession()
-  const { member } = useStore()
-  const open = !!session && member.enabled && member.checked && member.mustChange
-  return (
-    <Sheet open={open}>
-      <SheetContent side="bottom" className="mx-auto max-h-[calc(100dvh-env(safe-area-inset-top,0px))] max-w-lg overflow-y-auto rounded-t-2xl" hideClose dir="rtl" onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
-        <SheetHeader className="text-start">
-          <SheetTitle className="flex items-center gap-2 text-start text-[22px] font-bold">
-            <ShieldCheck className="h-6 w-6 text-primary" aria-hidden="true" />
-            اختر كلمة مرور خاصة بك
-          </SheetTitle>
-          <SheetDescription className="text-start text-[15px]">دخلت بكلمة مرور مؤقتة. اختر كلمة مرور جديدة لا يعرفها غيرك قبل المتابعة.</SheetDescription>
-        </SheetHeader>
-        <div className="mt-5">
-          <ChangePasswordForm first />
-          <button type="button" onClick={() => void signOut()} className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[15px] text-muted-foreground hover:bg-accent">
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            تسجيل الخروج
-          </button>
-        </div>
-      </SheetContent>
-    </Sheet>
-  )
-}
-
 /** Header button: sign in, or the signed-in member's account. Hidden until Supabase is set up. */
 export function EditorLogin({ onBand = false }: { onBand?: boolean }) {
   const session = useSession()
@@ -215,7 +188,7 @@ export function EditorLogin({ onBand = false }: { onBand?: boolean }) {
           <SheetHeader className="pe-12 text-start">
             <SheetTitle className="text-start text-[22px] font-bold">{signedIn ? "حسابي" : "تسجيل الدخول"}</SheetTitle>
             <SheetDescription className="text-start text-[15px]">
-              {signedIn ? "حسابك في بوابة التواصل المؤسسي." : "لمسؤولي التواصل وفريق إدارة التواصل المؤسسي. تصفّح المنصة العام لا يحتاج دخولًا."}
+              {signedIn ? "حسابك في بوابة التواصل المؤسسي." : "لمسؤولي التواصل وفريق إدارة التواصل المؤسسي."}
             </SheetDescription>
           </SheetHeader>
           <div className="mt-5">

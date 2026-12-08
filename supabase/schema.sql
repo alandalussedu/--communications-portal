@@ -7,7 +7,7 @@
 --   owner  : مدير المنصة، كالمحرر ويدير المستخدمين (عبر الدالة admin-members)
 --   screen : شاشة عرض (مثل شاشة غرفة المدير)، تقرأ مجموعات screen_collection فقط ولا ترى أي قسم آخر
 -- مجموعات editor_collection لفريق الإدارة ومدير المنصة فقط: لا يقرؤها مسؤول التواصل، والشاشة لا تقرأ منها إلا ما في screen_collection.
--- الزائر بلا دخول يرى المجموعات العامة فقط.
+-- لا قراءة بلا دخول: المنصة للموظفين أصحاب الحسابات فقط (قرار مدير المنصة، 8 ديسمبر 2026). الزائر وأي حساب ليس عضوًا نشطًا لا يقرأ شيئًا.
 -- الحماية في الخادم: قواعد RLS أدناه هي ما يقرر من يقرأ ماذا، لا الواجهة.
 
 create table if not exists public.docs (
@@ -34,7 +34,7 @@ create table if not exists public.members (
 alter table public.members drop constraint if exists members_role_check;
 alter table public.members add constraint members_role_check check (role in ('viewer', 'editor', 'owner', 'screen'));
 
--- المجموعات التي يراها الجميع بلا دخول
+-- المجموعات «العامة» سابقًا: يقرؤها كل عضو، وحساب الشاشة أيضًا (ولم تعد تُقرأ بلا دخول منذ 8 ديسمبر 2026)
 create or replace function public.public_collection(c text) returns boolean
   language sql immutable
   as $$ select c in ('files', 'settings', 'socialAccounts', 'socialReadings', 'events') $$;
@@ -99,7 +99,7 @@ drop policy if exists docs_read   on public.docs;
 drop policy if exists docs_insert on public.docs;
 drop policy if exists docs_update on public.docs;
 drop policy if exists docs_delete on public.docs;
-create policy docs_read   on public.docs for select to anon, authenticated using (((public.public_collection(collection) or public.is_viewer()) and (not public.owner_collection(collection) or public.is_owner()) and (not public.editor_collection(collection) or public.is_editor())) or (public.is_screen() and public.screen_collection(collection)));
+create policy docs_read   on public.docs for select to authenticated using ((public.is_viewer() and (not public.owner_collection(collection) or public.is_owner()) and (not public.editor_collection(collection) or public.is_editor())) or (public.is_screen() and (public.screen_collection(collection) or public.public_collection(collection))));
 create policy docs_insert on public.docs for insert to authenticated with check (public.is_editor() and (not public.owner_collection(collection) or public.is_owner()));
 create policy docs_update on public.docs for update to authenticated using (public.is_editor() and (not public.owner_collection(collection) or public.is_owner())) with check (public.is_editor() and (not public.owner_collection(collection) or public.is_owner()));
 create policy docs_delete on public.docs for delete to authenticated using (public.is_editor() and (not public.owner_collection(collection) or public.is_owner()));
@@ -109,6 +109,7 @@ drop policy if exists members_read on public.members;
 create policy members_read on public.members for select to authenticated using (user_id = auth.uid() or public.is_owner());
 
 revoke all on public.docs, public.members from anon, authenticated;
+-- anon يبقى له الإذن لكن docs_read لا تشمله، فيرجع له صفر صفوف لا خطأ (نسخ التطبيق القديمة تتوقع ذلك).
 grant select on public.docs to anon, authenticated;
 grant insert, update, delete on public.docs to authenticated;
 grant select on public.members to authenticated;

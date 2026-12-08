@@ -4,7 +4,7 @@ import type { JourneyDoc, WebsiteNews, BranchContacts, CsrPlan, PbxBranchReport,
 import { buildLink } from "./links"
 import { cryptoAvailable, decryptDoc, encryptDoc, fromB64, importDataKey, isEncrypted, keyIdOf, unwrapKey, wrapKey, type VaultDoc } from "@/lib/vault"
 import { standalonePage } from "@/lib/runtime"
-import { backendConfigured, backendRuntime, onSignInChange, signOut } from "@/lib/backend"
+import { backendConfigured, backendRuntime, onSignInChange, sessionUserId, signOut } from "@/lib/backend"
 
 /* ------------------------------------------------------------------ runtime */
 // The viewer injects `window.claude`. Outside the viewer it is absent and the
@@ -28,8 +28,11 @@ type Db = {
 type UserNs = { canEdit(): Promise<boolean>; isOwner?(): Promise<boolean>; me?(): Promise<MemberInfo | null> }
 type MemberInfo = { name: string; role: MemberRole; must_change_password: boolean }
 export type MemberRole = "viewer" | "editor" | "owner" | "screen"
-/** Signed-in member on the public site / app (Supabase). `enabled` is false inside Claude and in the read-only copy. */
-export type Member = { enabled: boolean; checked: boolean; role: MemberRole | null; name: string | null; mustChange: boolean; recheck(): void }
+/**
+ * Signed-in member on the site / app (Supabase). `enabled` is false inside Claude.
+ * `uid` is the account the check was made for (null: signed out), `failed` the check could not reach the database.
+ */
+export type Member = { enabled: boolean; checked: boolean; uid: string | null; failed: boolean; role: MemberRole | null; name: string | null; mustChange: boolean; recheck(): void }
 type Row = { id: string } & Record<string, unknown>
 
 declare global {
@@ -198,7 +201,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [vaultLoaded, setVaultLoaded] = useState(false)
   const [snapshotAt, setSnapshotAt] = useState<string | null>(null)
   const [memberMode, setMemberMode] = useState(false)
-  const [memberInfo, setMemberInfo] = useState<{ checked: boolean; info: MemberInfo | null }>({ checked: false, info: null })
+  const [memberInfo, setMemberInfo] = useState<{ checked: boolean; info: MemberInfo | null; uid: string | null; failed: boolean }>({ checked: false, info: null, uid: null, failed: false })
   const userRef = useRef<UserNs | null>(null)
   const [setupKey, setSetupKey] = useState<{ key: string; keyId: string } | null>(null)
   const [keyOpen, setKeyOpen] = useState(false)
@@ -249,32 +252,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [ingest])
 
-  /**
-   * Visitors who are not signed in to Claude get no database at all, so the
-   * page falls back to the public copy published next to it (public-data.json):
-   * the open collections as stored, the protected ones still encrypted, and the
-   * password-wrapped key, so the password alone opens «الأداء والتطوير».
-   */
-  const loadSnapshot = useCallback(async (): Promise<boolean> => {
-    try {
-      const res = await fetch(`public-data.json?t=${Date.now()}`, { cache: "no-store" })
-      if (!res.ok) return false
-      const snap = (await res.json()) as { generatedAt?: string; vault?: VaultDoc | null; collections?: Partial<Record<CollectionName, Row[]>> }
-      if (!snap || typeof snap !== "object" || !snap.collections) return false
-      const v = snap.vault && snap.vault.v === 1 && snap.vault.wrapped ? snap.vault : null
-      vaultRef.current = v
-      setVaultDoc(v)
-      setVaultLoaded(true)
-      await Promise.all(COLLECTIONS.map((c) => ingest(c, (snap.collections?.[c] ?? []) as Row[])))
-      setSnapshotAt(snap.generatedAt ?? null)
-      setLastSync(snap.generatedAt ? new Date(snap.generatedAt) : new Date())
-      setConnection({ kind: "ready" })
-      return true
-    } catch {
-      return false
-    }
-  }, [ingest])
-
   useEffect(() => {
     let cancelled = false
     const unsubs: Unsub[] = []
@@ -284,7 +261,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const rt = await waitForRuntime()
       if (cancelled) return
       if (!rt) {
-        if (await loadSnapshot()) return
+        // no public copy any more (8 Dec 2026): the platform is for signed-in members only
         if (!cancelled) setConnection({ kind: "unavailable", reason: "تُعرض المنصة خارج Claude، فلا يمكنها الوصول إلى قاعدة بياناتها." })
         return
       }
@@ -299,14 +276,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       user?.canEdit().then((v) => !cancelled && setCanEdit(Boolean(v))).catch(() => {})
       user?.isOwner?.().then((v) => !cancelled && setIsOwner(Boolean(v))).catch(() => {})
       if (supabaseMode) {
+        const uid = await sessionUserId()
         user?.me?.()
-          .then((info) => !cancelled && setMemberInfo({ checked: true, info }))
-          .catch(() => !cancelled && setMemberInfo({ checked: true, info: null }))
+          .then((info) => !cancelled && setMemberInfo({ checked: true, info, uid, failed: false }))
+          .catch(() => !cancelled && setMemberInfo({ checked: true, info: null, uid, failed: true }))
         // what the database lets this person read changes with who is signed in: reload everything
         unsubs.push(onSignInChange(() => setEpoch((e) => e + 1)))
       }
       if (!db) {
-        if (await loadSnapshot()) return
         if (!cancelled)
           setConnection({
             kind: "unavailable",
@@ -375,7 +352,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       cancelled = true
       unsubs.forEach((u) => u())
     }
-  }, [epoch, ingest, loadSnapshot])
+  }, [epoch, ingest])
 
   const reconnect = useCallback(() => {
     failedOnce.current = false
@@ -385,9 +362,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const db = dbRef.current
     if (!db) {
-      const ok = await loadSnapshot()
-      if (ok) toast.success("تم تحديث البيانات", { description: "المعروض هو آخر نسخة عامة منشورة." })
-      else toast.error("تعذّر التحديث", { description: "تعذّر تحميل النسخة العامة من البيانات." })
+      toast.error("تعذّر التحديث", { description: "قاعدة بيانات المنصة غير متصلة. أعد تحميل الصفحة بعد قليل." })
       return
     }
     const id = toast.loading("جارٍ تحديث البيانات…")
@@ -402,7 +377,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setConnection({ kind: "error", code: err?.code ?? "unknown", message: errText(err ?? { code: "", message: "" }) })
       toast.error("فشل تحديث البيانات", { id, description: errText(err ?? { code: "", message: "" }) })
     }
-  }, [ingest, loadSnapshot])
+  }, [ingest])
 
   const write = useCallback(async (fn: (db: Db) => Promise<void>, ok: string): Promise<boolean> => {
     const db = dbRef.current
@@ -740,12 +715,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const hiddenTotals = Object.values(hiddenBy).reduce((a, b) => ({ hidden: a.hidden + b.hidden, failed: a.failed + b.failed }), { hidden: 0, failed: 0 })
   const recheckMember = useCallback(() => {
-    userRef.current?.me?.().then((info) => setMemberInfo({ checked: true, info })).catch(() => {})
+    const user = userRef.current
+    if (!user?.me) return
+    void sessionUserId().then((uid) =>
+      user.me!()
+        .then((info) => setMemberInfo({ checked: true, info, uid, failed: false }))
+        .catch(() => setMemberInfo((m) => (m.uid === uid && !m.failed ? m : { checked: true, info: null, uid, failed: true }))),
+    )
   }, [])
   const member = useMemo<Member>(
     () => ({
       enabled: memberMode,
       checked: memberInfo.checked,
+      uid: memberInfo.uid,
+      failed: memberInfo.failed,
       role: memberInfo.info?.role ?? null,
       name: memberInfo.info?.name ?? null,
       mustChange: !!memberInfo.info?.must_change_password,

@@ -1,5 +1,5 @@
 # يبني الموقع من الكود على جهاز GitHub وينشره على GitHub Pages عند كل دفع إلى main.
-# من docs/ يُؤخذ ملفان فقط كما هما: public-data.json (تكتبه مهمة «نشر النسخة العامة») و.nojekyll.
+# من docs/ يُؤخذ .nojekyll فقط. لا نسخة بيانات عامة منذ 8 ديسمبر 2026: المنصة كلها للأعضاء بعد تسجيل الدخول.
 # فعّل: Settings → Pages → Source = GitHub Actions
 name: Deploy site
 on:
@@ -30,7 +30,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: npx vite build
-      - run: cp docs/public-data.json docs/.nojekyll dist/
+      - run: cp docs/.nojekyll dist/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

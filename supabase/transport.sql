@@ -1,7 +1,7 @@
 -- «النقل المدرسي»: الأحياء المعتمدة لخدمة النقل لكل مجمع، بنسخ تاريخية.
 -- إضافة مستقلة: لا تمسّ جداول المنصة الأخرى. آمن لإعادة التشغيل.
 --
--- القراءة العامة: النسخة المنشورة فقط (transport_public). الكتابة: لا أحد مباشرة؛
+-- القراءة للأعضاء فقط (منذ 8 ديسمبر 2026): النسخة المنشورة فقط (transport_public). الكتابة: لا أحد مباشرة؛
 -- الرفع والاعتماد والاسترجاع عبر دوال يتحقق كلٌّ منها من أن المنادي مدير المنصة (is_owner).
 
 create extension if not exists pgcrypto;
@@ -118,17 +118,17 @@ alter table public.transport_audit           enable row level security;
 
 -- لا سياسات كتابة لأي دور: الكتابة عبر الدوال أدناه فقط.
 drop policy if exists transport_years_read on public.transport_years;
-create policy transport_years_read on public.transport_years for select to anon, authenticated using (publication_status = 'published' or public.is_owner());
+create policy transport_years_read on public.transport_years for select to authenticated using ((public.is_viewer() and publication_status = 'published') or public.is_owner());
 drop policy if exists transport_cities_read on public.transport_cities;
-create policy transport_cities_read on public.transport_cities for select to anon, authenticated using (true);
+create policy transport_cities_read on public.transport_cities for select to authenticated using (public.is_viewer());
 drop policy if exists transport_campuses_read on public.transport_campuses;
-create policy transport_campuses_read on public.transport_campuses for select to anon, authenticated using (true);
+create policy transport_campuses_read on public.transport_campuses for select to authenticated using (public.is_viewer());
 drop policy if exists transport_districts_read on public.transport_districts;
-create policy transport_districts_read on public.transport_districts for select to anon, authenticated using (true);
+create policy transport_districts_read on public.transport_districts for select to authenticated using (public.is_viewer());
 drop policy if exists transport_ic_read on public.transport_import_campuses;
-create policy transport_ic_read on public.transport_import_campuses for select to anon, authenticated using (import_id = public.transport_live_import() or public.is_owner());
+create policy transport_ic_read on public.transport_import_campuses for select to authenticated using ((public.is_viewer() and import_id = public.transport_live_import()) or public.is_owner());
 drop policy if exists transport_coverage_read on public.transport_coverage;
-create policy transport_coverage_read on public.transport_coverage for select to anon, authenticated using (import_id = public.transport_live_import() or public.is_owner());
+create policy transport_coverage_read on public.transport_coverage for select to authenticated using ((public.is_viewer() and import_id = public.transport_live_import()) or public.is_owner());
 drop policy if exists transport_imports_read on public.transport_imports;
 create policy transport_imports_read on public.transport_imports for select to authenticated using (public.is_owner());
 drop policy if exists transport_audit_read on public.transport_audit;
@@ -255,7 +255,7 @@ revoke all on all functions in schema transport_internal from public, anon, auth
 create or replace function public.transport_public() returns jsonb
   language sql stable security definer set search_path = public as $$
   with live as (select * from public.transport_imports where is_live)
-  select case when not exists (select 1 from live) then null else jsonb_build_object(
+  select case when not public.is_viewer() or not exists (select 1 from live) then null else jsonb_build_object(
     'importId', (select id from live),
     'year', (select year_name from live),
     'publishedAt', (select published_at from live),
@@ -268,7 +268,8 @@ create or replace function public.transport_public() returns jsonb
                                 where cv.import_id = ic.import_id and cv.campus_id = ic.campus_id), '[]'::jsonb)) order by ic.sort)
                 from public.transport_import_campuses ic where ic.import_id = (select id from live)), '[]'::jsonb)) end
 $$;
-grant execute on function public.transport_public() to anon, authenticated;
+revoke execute on function public.transport_public(), public.transport_live_import() from public, anon;
+grant execute on function public.transport_public(), public.transport_live_import() to authenticated;
 
 create or replace function public.transport_upload(p_year text, p_file_name text, p_file_size int, p_file_path text, p_notes text, p_payload jsonb) returns jsonb
   language plpgsql security definer set search_path = public as $$
