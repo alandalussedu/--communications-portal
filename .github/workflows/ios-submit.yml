@@ -1,0 +1,46 @@
+# يقدّم بناءً مرفوعًا سابقًا (بسير ios.yml) لمراجعة Apple دون بناء جديد.
+# التشغيل يدوي: Actions ← iOS submit for review ← Run workflow، ورقم البناء = رقم تشغيل ios.yml الذي رفعه.
+# النسخة من MARKETING_VERSION، والخطوات في tools/ios_submit.sh. الأسرار نفسها التي يستخدمها ios.yml.
+name: iOS submit for review
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "رقم البناء المرفوع"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ios
+  cancel-in-progress: false
+jobs:
+  submit:
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      KEY_JSON: ${{ github.workspace }}/../asc_key.json
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the App Store Connect key (deleted at the end)
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", re.sub(r"-----[A-Z ]+-----", "", os.environ["ASC_KEY_P8"]))
+          lines = "\n".join(body[i:i + 64] for i in range(0, len(body), 64))
+          json.dump({"key_id": os.environ["ASC_KEY_ID"], "issuer_id": os.environ["ASC_ISSUER_ID"],
+                     "key": f"-----BEGIN PRIVATE KEY-----\n{lines}\n-----END PRIVATE KEY-----\n"},
+                    open(os.environ["KEY_JSON"], "w"))
+          PY
+      - name: Submit for App Store review
+        env:
+          BUILD: ${{ inputs.build_number }}
+        run: |
+          [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "build number must be digits"; exit 1; }
+          tools/ios_submit.sh "$BUILD"
+      - if: always()
+        run: rm -f "$KEY_JSON"

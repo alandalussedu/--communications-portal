@@ -100,18 +100,7 @@ jobs:
           json.dump({"key_id": os.environ["ASC_KEY_ID"], "issuer_id": os.environ["ASC_ISSUER_ID"],
                      "key": open(os.environ["KEY_PATH"]).read()}, open(os.environ["KEY_JSON"], "w"))
           PY
-          command -v fastlane || brew install fastlane
-          VERSION=$(grep -m1 'MARKETING_VERSION' ios/App/App.xcodeproj/project.pbxproj | sed 's/[^0-9.]//g')
-          echo "Submitting version $VERSION"
-          # no build number: deliver waits for the newest build of this version to finish processing, then picks it
-          fastlane deliver \
-            --api_key_path "$KEY_JSON" \
-            --app_identifier sa.edu.andalus.portal --platform ios --app_version "$VERSION" \
-            --metadata_path fastlane/metadata --skip_screenshots true --skip_binary_upload true \
-            --primary_category BUSINESS \
-            --submit_for_review true --automatic_release false \
-            --submission_information '{"add_id_info_uses_idfa": false, "content_rights_contains_third_party_content": false}' \
-            --run_precheck_before_submit false --force true
+          tools/ios_submit.sh "${{ github.run_number }}"
 
       - if: always()
         run: rm -f "$KEY_PATH" "$KEY_JSON"
