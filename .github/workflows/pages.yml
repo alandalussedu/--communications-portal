@@ -1,5 +1,5 @@
 # يبني الموقع من الكود على جهاز GitHub وينشره على GitHub Pages عند كل دفع إلى main.
-# من docs/ يُؤخذ .nojekyll فقط. لا نسخة بيانات عامة منذ 8 ديسمبر 2026: المنصة كلها للأعضاء بعد تسجيل الدخول.
+# ومعه app/update.json الذي ينزّل منه التطبيقان النسخة الجديدة (التحديث المباشر). من docs/ يُؤخذ .nojekyll فقط. لا نسخة بيانات عامة منذ 8 ديسمبر 2026: المنصة كلها للأعضاء بعد تسجيل الدخول.
 # فعّل: Settings → Pages → Source = GitHub Actions
 name: Deploy site
 on:
@@ -30,6 +30,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: npx vite build
+      # التحديث المباشر للتطبيقين: بناء أندرويد ثم app/update.json (tools/app_update.mjs، src/lib/liveUpdate.ts)
+      - run: npx vite build --mode android --outDir dist-android
+      - run: node tools/app_update.mjs dist dist-android
       - run: cp docs/.nojekyll dist/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

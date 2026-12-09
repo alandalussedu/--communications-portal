@@ -11,6 +11,7 @@
  *    .env.android): without google-services.json registering would crash the app.
  *  - Share: the system share sheet for library links.
  *  - Android back button: closes an open dialog, else goes back, else leaves the app.
+ *  - Live updates: new website builds reach the app without the store (src/lib/liveUpdate.ts).
  */
 import { Capacitor } from "@capacitor/core"
 import { App } from "@capacitor/app"
@@ -20,6 +21,7 @@ import { SplashScreen } from "@capacitor/splash-screen"
 import { StatusBar, Style } from "@capacitor/status-bar"
 import { AccessControl, BiometryType, NativeBiometric } from "@capgo/capacitor-native-biometric"
 import { onBeforeSignOut, supabase, signIn } from "./backend"
+import { startLiveUpdates } from "./liveUpdate"
 
 export const isNative = () => Capacitor.isNativePlatform()
 export const nativePlatform = () => Capacitor.getPlatform() // "ios" | "android" | "web"
@@ -39,6 +41,8 @@ export function startNative(go: (hash: string) => void) {
   // white status-bar text over the navy band
   StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
   SplashScreen.hide().catch(() => {})
+  // the page rendered: confirm this build to the live-update plugin, then look for a newer one on the site
+  startLiveUpdates(nativePlatform())
   // a tapped notification may carry a page to open (e.g. "remedial-faiha")
   PushNotifications.addListener("pushNotificationActionPerformed", (a) => {
     const route = (a.notification.data as { route?: unknown } | undefined)?.route

@@ -1,10 +1,18 @@
-# يبني تطبيق iOS على جهاز macOS من GitHub (فيه Xcode) ويرفعه إلى TestFlight.
+# يبني تطبيق iOS على جهاز macOS من GitHub (فيه Xcode) ويرفعه إلى App Store Connect (يظهر في TestFlight تلقائيًا).
 # التشغيل يدوي: Actions ← iOS TestFlight ← Run workflow.
+# «submit_for_review»: بعد الرفع ينتظر انتهاء معالجة البناء، ويرفع نصوص fastlane/ (ومعها release_notes)،
+# ويقدّم النسخة (MARKETING_VERSION في project.pbxproj) لمراجعة Apple مباشرة بلا تجربة على TestFlight.
+# الإصدار بعد الموافقة يبقى يدويًا يضغطه مدير المنصة في App Store Connect.
 # الأسرار (Settings ← Secrets and variables ← Actions) يضيفها مدير المنصة بنفسه، انظر IOS_SETUP.md:
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (محتوى ملف .p8 كاملًا), APPLE_TEAM_ID
 name: iOS TestFlight
 on:
   workflow_dispatch:
+    inputs:
+      submit_for_review:
+        description: "قدّم النسخة لمراجعة Apple بعد الرفع"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -13,9 +21,10 @@ concurrency:
 jobs:
   testflight:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       KEY_PATH: ${{ github.workspace }}/../AuthKey.p8
+      KEY_JSON: ${{ github.workspace }}/../asc_key.json
       ARCHIVE: ${{ github.workspace }}/../App.xcarchive
     steps:
       - uses: actions/checkout@v4
@@ -80,5 +89,29 @@ jobs:
             -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
             -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
 
+      - name: Submit for App Store review
+        if: ${{ inputs.submit_for_review }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          json.dump({"key_id": os.environ["ASC_KEY_ID"], "issuer_id": os.environ["ASC_ISSUER_ID"],
+                     "key": open(os.environ["KEY_PATH"]).read()}, open(os.environ["KEY_JSON"], "w"))
+          PY
+          command -v fastlane || brew install fastlane
+          VERSION=$(grep -m1 'MARKETING_VERSION' ios/App/App.xcodeproj/project.pbxproj | sed 's/[^0-9.]//g')
+          echo "Submitting version $VERSION"
+          # no build number: deliver waits for the newest build of this version to finish processing, then picks it
+          fastlane deliver \
+            --api_key_path "$KEY_JSON" \
+            --app_identifier sa.edu.andalus.portal --platform ios --app_version "$VERSION" \
+            --metadata_path fastlane/metadata --skip_screenshots true --skip_binary_upload true \
+            --primary_category BUSINESS \
+            --submit_for_review true --automatic_release false \
+            --submission_information '{"add_id_info_uses_idfa": false, "content_rights_contains_third_party_content": false}' \
+            --run_precheck_before_submit false --force true
+
       - if: always()
-        run: rm -f "$KEY_PATH"
+        run: rm -f "$KEY_PATH" "$KEY_JSON"

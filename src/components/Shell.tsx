@@ -10,6 +10,7 @@ import { Chevrons, Dot, Octagram } from "./common"
 import { LatticeCanvas, Pill, useSlidingPill } from "@/lib/motion"
 import { EditorLogin } from "./EditorLogin"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { BUILD_ID } from "@/config"
 
 // رابط دخول المشرف (اختياري). فارغ = لا تظهر الأيقونة. في نسخة GitHub لا يوجد تعديل حي.
 const ADMIN_URL = ""
@@ -211,6 +212,9 @@ export function Shell({ children }: { children: ReactNode }) {
               return <li key={page}><PhoneTab icon={n.icon} label={n.label} active={isActive(n)} locked={n.locked && !open} onClick={() => (setMore(false), go({ page: n.page } as Route))} tall /></li>
             })}
           </ul>
+          <p className="mt-4 text-center text-[12px] text-muted-foreground" dir="ltr">
+            <span dir="rtl">نسخة الواجهة</span> {BUILD_ID}
+          </p>
         </SheetContent>
       </Sheet>
 

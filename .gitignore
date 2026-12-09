@@ -5,3 +5,4 @@ dist
 key.json
 *.key
 secrets*
+dist-android

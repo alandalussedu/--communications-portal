@@ -31,9 +31,11 @@ jobs:
       - run: command -v fastlane || brew install fastlane
       - name: Upload texts and screenshots
         run: |
+          # the version being prepared: MARKETING_VERSION in the Xcode project (1.0.1 from 9 Dec 2026)
+          VERSION=$(grep -m1 'MARKETING_VERSION' ios/App/App.xcodeproj/project.pbxproj | sed 's/[^0-9.]//g')
           fastlane deliver \
             --api_key_path "$KEY_JSON" \
-            --app_identifier sa.edu.andalus.portal --platform ios --app_version 1.0 \
+            --app_identifier sa.edu.andalus.portal --platform ios --app_version "$VERSION" \
             --metadata_path fastlane/metadata --screenshots_path fastlane/screenshots \
             --skip_binary_upload true --overwrite_screenshots true \
             --primary_category BUSINESS \
