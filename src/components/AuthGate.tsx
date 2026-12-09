@@ -60,7 +60,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (member.role === "screen")
     return (
       <AuthLayout title="هذا الحساب لشاشة العرض" lead="حساب «شاشة عرض» يفتح شاشة العرض فقط، ولا يرى أقسام المنصة.">
-        <a href="./screen/" className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-[16px] font-bold text-primary-foreground hover:bg-primary/90">
+        <a href="./screen/index.html" className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-[16px] font-bold text-primary-foreground hover:bg-primary/90">
           <MonitorPlay className="h-4 w-4" aria-hidden="true" />
           فتح شاشة العرض
         </a>

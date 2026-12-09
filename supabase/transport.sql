@@ -94,7 +94,7 @@ create table if not exists public.transport_audit (
 /* ------------------------------------------------------------ أدوات */
 -- مطابقة الأسماء العربية: الهمزات، التاء المربوطة، الألف المقصورة، التطويل، التشكيل، المسافات والرموز
 create or replace function public.transport_norm(t text) returns text
-  language sql immutable as $$
+  language sql immutable set search_path = public as $$
   select btrim(regexp_replace(
     translate(
       regexp_replace(lower(coalesce(t, '')), '[ـً-ْٰ]', '', 'g'),

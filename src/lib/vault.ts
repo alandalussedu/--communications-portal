@@ -37,7 +37,9 @@ export function toB64(bytes: ArrayBuffer | Uint8Array): string {
   return btoa(s)
 }
 
-export function fromB64(s: string): Uint8Array {
+export type Bytes = Uint8Array<ArrayBuffer>
+
+export function fromB64(s: string): Bytes {
   const bin = atob(s)
   const u = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i)
@@ -49,22 +51,22 @@ export function cryptoAvailable(): boolean {
 }
 
 /** Short fingerprint of a raw key, used to check that the right key was opened. */
-export async function keyIdOf(raw: Uint8Array): Promise<string> {
+export async function keyIdOf(raw: Bytes): Promise<string> {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", raw))
   return Array.from(h.subarray(0, 8), (b) => b.toString(16).padStart(2, "0")).join("")
 }
 
-async function deriveKek(password: string, salt: Uint8Array, iter: number): Promise<CryptoKey> {
+async function deriveKek(password: string, salt: Bytes, iter: number): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey("raw", enc.encode(password.normalize("NFC")), "PBKDF2", false, ["deriveKey"])
   return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"])
 }
 
-export function importDataKey(raw: Uint8Array): Promise<CryptoKey> {
+export function importDataKey(raw: Bytes): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"])
 }
 
 /** Locks a raw data key with a password. */
-export async function wrapKey(raw: Uint8Array, password: string): Promise<VaultDoc> {
+export async function wrapKey(raw: Bytes, password: string): Promise<VaultDoc> {
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const kek = await deriveKek(password, salt, KDF_ITER)
@@ -73,7 +75,7 @@ export async function wrapKey(raw: Uint8Array, password: string): Promise<VaultD
 }
 
 /** Opens the data key; null when the password is wrong. */
-export async function unwrapKey(v: VaultDoc, password: string): Promise<Uint8Array | null> {
+export async function unwrapKey(v: VaultDoc, password: string): Promise<Bytes | null> {
   try {
     const kek = await deriveKek(password, fromB64(v.salt), v.iter)
     const raw = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(v.iv), additionalData: enc.encode("vault/main") }, kek, fromB64(v.wrapped)))

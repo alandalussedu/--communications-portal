@@ -8,7 +8,7 @@ import { BranchLinksForm, StaleDaysForm } from "@/components/admin"
 import { DEFAULT_STALE_DAYS } from "@/data/insights"
 import { Banner, Dot, EmptyState, OpenLink, PageHeader, Panel, PanelHeader, Pill } from "@/components/common"
 
-const COLLECTION_LABEL: Record<CollectionName, string> = {
+const COLLECTION_LABEL: Partial<Record<CollectionName, string>> = {
   branches: "الفروع وروابطها",
   indicators: "الصفوف الرئيسية للمعاملات",
   stages: "سجلات المراحل",
@@ -22,7 +22,7 @@ const RESULT = { success: ["نجحت", "ok"], partial: ["نجحت جزئيًا",
 
 export function SourcesPage() {
   const { data, loaded, connection, lastSync, refresh, reconnect, canEdit } = useStore()
-  const counts: Record<CollectionName, number> = {
+  const counts: Partial<Record<CollectionName, number>> = {
     branches: data.branches.length,
     indicators: data.indicators.length,
     stages: data.stages.length,
@@ -77,7 +77,7 @@ export function SourcesPage() {
                       {COLLECTION_LABEL[c]}
                     </span>
                     <span className="num text-muted-foreground">
-                      {loaded[c] ? formatNumber(counts[c]) : "جارٍ التحميل…"}
+                      {loaded[c] ? formatNumber(counts[c] ?? 0) : "جارٍ التحميل…"}
                     </span>
                   </li>
                 ))}

@@ -38,6 +38,16 @@ export function useSlidingPill<T extends HTMLElement>(key: unknown) {
       setBox({ x: b.left - r.left + row.scrollLeft, y: b.top - r.top + row.scrollTop, w: b.width, h: b.height })
     }
     measure()
+    // a row that scrolls sideways (phones) brings the current item into view, or it sits off-screen
+    const reveal = (smooth: boolean) => {
+      const a = row.querySelector<HTMLElement>(ACTIVE)
+      if (!a || row.scrollWidth <= row.clientWidth + 1) return
+      const r = row.getBoundingClientRect(), b = a.getBoundingClientRect()
+      const delta = b.left + b.width / 2 - (r.left + r.width / 2)
+      if (Math.abs(delta) > 1) row.scrollTo({ left: row.scrollLeft + delta, behavior: smooth && !reducedMotion() ? "smooth" : "auto" })
+    }
+    reveal(ready)
+    document.fonts?.ready.then(() => reveal(false)).catch(() => {})
     const ro = new ResizeObserver(measure)
     ro.observe(row)
     row.querySelectorAll(ACTIVE).forEach((a) => ro.observe(a))

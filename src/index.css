@@ -144,13 +144,14 @@
   }
   .num { font-variant-numeric: tabular-nums; }
   .eyebrow { @apply text-[14px] font-medium text-muted-foreground; }
-  .rise { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  /* backwards, not both: a finished animation must leave no transform behind, or position:fixed inside stops covering the window */
+  .rise { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   .grow-x { transform-origin: right center; animation: grow-x 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   .lift { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
   .lift:hover { transform: translateY(-2px); box-shadow: 0 10px 30px -18px hsl(var(--primary) / 0.45); border-color: hsl(var(--primary) / 0.28); }
   /* motion kit (src/lib/motion.tsx): one sliding pill, one page entrance, one star drawing */
   .pill-move { transition: transform 0.32s cubic-bezier(0.2, 0.7, 0.2, 1), width 0.32s cubic-bezier(0.2, 0.7, 0.2, 1), height 0.32s cubic-bezier(0.2, 0.7, 0.2, 1); }
-  .page-enter > * { animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .page-enter > * { animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   .page-enter > *:nth-child(2) { animation-delay: 50ms; }
   .page-enter > *:nth-child(3) { animation-delay: 100ms; }
   .page-enter > *:nth-child(4) { animation-delay: 150ms; }

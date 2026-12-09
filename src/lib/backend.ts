@@ -217,7 +217,7 @@ export async function changeMyPassword(password: string): Promise<string | null>
 }
 
 /* ------------------------------------------------------------ members admin */
-export type MemberRow = { user_id: string; name: string; phone: string; role: "viewer" | "editor" | "owner"; active: boolean; must_change_password: boolean; created_at: string; last_sign_in_at: string | null }
+export type MemberRow = { user_id: string; name: string; phone: string; role: "viewer" | "editor" | "owner" | "screen"; active: boolean; must_change_password: boolean; created_at: string; last_sign_in_at: string | null }
 type AdminReq =
   | { action: "list" }
   | { action: "create"; name: string; phone: string; role: MemberRow["role"] }

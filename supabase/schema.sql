@@ -36,19 +36,19 @@ alter table public.members add constraint members_role_check check (role in ('vi
 
 -- المجموعات «العامة» سابقًا: يقرؤها كل عضو، وحساب الشاشة أيضًا (ولم تعد تُقرأ بلا دخول منذ 8 ديسمبر 2026)
 create or replace function public.public_collection(c text) returns boolean
-  language sql immutable
+  language sql immutable set search_path = public
   as $$ select c in ('files', 'settings', 'socialAccounts', 'socialReadings', 'events') $$;
 
 -- مجموعات لمدير المنصة وحده (owner): لا يقرؤها ولا يكتبها غيره من الأعضاء، ولو كان محررًا
 create or replace function public.owner_collection(c text) returns boolean
-  language sql immutable
+  language sql immutable set search_path = public
   as $$ select c in ('studentCounts') $$;
 
 -- مجموعات لفريق الإدارة ومدير المنصة فقط (editor, owner): لا يقرؤها مسؤول التواصل (viewer)، والشاشة لا تقرأ منها إلا ما في screen_collection.
 -- pbxBranchReports وpbxDirectory: تبويب «الفروع» في السنترال، فيه أسماء موظفي الفروع وأداء تحويلاتهم (قرار مدير المنصة)
 -- websiteNews: تبويب «أخبار الموقع»، أعداد أخبار كل فرع على الموقع شهريًا تُدخل يدويًا (قرار مدير المنصة)
 create or replace function public.editor_collection(c text) returns boolean
-  language sql immutable
+  language sql immutable set search_path = public
   as $$ select c in ('pbxBranchReports', 'pbxDirectory', 'websiteNews') $$;
 
 -- ما تقرؤه حسابات «شاشة» (للقراءة فقط) فوق المجموعات العامة، ولا شيء غيره.
@@ -57,7 +57,7 @@ create or replace function public.editor_collection(c text) returns boolean
 -- remedialStages وremedialRows وremedialSync لعرض «الخطط العلاجية»، وcompetitors وcompetitorsMeta لعرض «المنافسون» (طلب مدير المنصة).
 -- remedialFiles ليست منها عمدًا: فيها روابط ملفات الفروع، والعرض لا يحتاجها
 create or replace function public.screen_collection(c text) returns boolean
-  language sql immutable
+  language sql immutable set search_path = public
   as $$ select c in ('studentCounts', 'csrPlans', 'indicators', 'pbxBranchReports', 'pbxOfficers', 'pbxReports',
                      'remedialStages', 'remedialRows', 'remedialSync', 'competitors', 'competitorsMeta') $$;
 
@@ -65,10 +65,10 @@ create or replace function public.my_role() returns text
   language sql stable security definer set search_path = public
   as $$ select role from public.members where user_id = auth.uid() and active $$;
 
-create or replace function public.is_viewer() returns boolean language sql stable as $$ select coalesce(public.my_role() in ('viewer', 'editor', 'owner'), false) $$;
-create or replace function public.is_screen() returns boolean language sql stable as $$ select coalesce(public.my_role() = 'screen', false) $$;
-create or replace function public.is_editor() returns boolean language sql stable as $$ select coalesce(public.my_role() in ('editor', 'owner'), false) $$;
-create or replace function public.is_owner()  returns boolean language sql stable as $$ select coalesce(public.my_role() = 'owner', false) $$;
+create or replace function public.is_viewer() returns boolean language sql stable set search_path = public as $$ select coalesce(public.my_role() in ('viewer', 'editor', 'owner'), false) $$;
+create or replace function public.is_screen() returns boolean language sql stable set search_path = public as $$ select coalesce(public.my_role() = 'screen', false) $$;
+create or replace function public.is_editor() returns boolean language sql stable set search_path = public as $$ select coalesce(public.my_role() in ('editor', 'owner'), false) $$;
+create or replace function public.is_owner()  returns boolean language sql stable set search_path = public as $$ select coalesce(public.my_role() = 'owner', false) $$;
 
 -- العضو يؤكد أنه غيّر كلمة المرور المؤقتة (لا يغيّر غير صفّه)
 create or replace function public.password_changed() returns void
@@ -82,7 +82,7 @@ create or replace function public.me() returns table (name text, role text, must
 
 -- كل تعديل يرفع رقم الإصدار ووقت التحديث
 create or replace function public.docs_touch() returns trigger
-  language plpgsql as $$
+  language plpgsql set search_path = public as $$
 begin
   new.version    := coalesce(old.version, 0) + 1;
   new.updated_at := now();
@@ -95,18 +95,19 @@ create trigger docs_touch before update on public.docs for each row execute func
 alter table public.docs    enable row level security;
 alter table public.members enable row level security;
 
+-- (select …) يجعل الدور يُحسب مرة واحدة للاستعلام لا لكل صف
 drop policy if exists docs_read   on public.docs;
 drop policy if exists docs_insert on public.docs;
 drop policy if exists docs_update on public.docs;
 drop policy if exists docs_delete on public.docs;
-create policy docs_read   on public.docs for select to authenticated using ((public.is_viewer() and (not public.owner_collection(collection) or public.is_owner()) and (not public.editor_collection(collection) or public.is_editor())) or (public.is_screen() and (public.screen_collection(collection) or public.public_collection(collection))));
-create policy docs_insert on public.docs for insert to authenticated with check (public.is_editor() and (not public.owner_collection(collection) or public.is_owner()));
-create policy docs_update on public.docs for update to authenticated using (public.is_editor() and (not public.owner_collection(collection) or public.is_owner())) with check (public.is_editor() and (not public.owner_collection(collection) or public.is_owner()));
-create policy docs_delete on public.docs for delete to authenticated using (public.is_editor() and (not public.owner_collection(collection) or public.is_owner()));
+create policy docs_read   on public.docs for select to authenticated using (((select public.is_viewer()) and (not public.owner_collection(collection) or (select public.is_owner())) and (not public.editor_collection(collection) or (select public.is_editor()))) or ((select public.is_screen()) and (public.screen_collection(collection) or public.public_collection(collection))));
+create policy docs_insert on public.docs for insert to authenticated with check ((select public.is_editor()) and (not public.owner_collection(collection) or (select public.is_owner())));
+create policy docs_update on public.docs for update to authenticated using ((select public.is_editor()) and (not public.owner_collection(collection) or (select public.is_owner()))) with check ((select public.is_editor()) and (not public.owner_collection(collection) or (select public.is_owner())));
+create policy docs_delete on public.docs for delete to authenticated using ((select public.is_editor()) and (not public.owner_collection(collection) or (select public.is_owner())));
 
 -- جدول الأعضاء: العضو يرى صفّه، والمدير يرى الجميع. الكتابة عبر الدالة admin-members فقط.
 drop policy if exists members_read on public.members;
-create policy members_read on public.members for select to authenticated using (user_id = auth.uid() or public.is_owner());
+create policy members_read on public.members for select to authenticated using (user_id = (select auth.uid()) or (select public.is_owner()));
 
 revoke all on public.docs, public.members from anon, authenticated;
 -- anon يبقى له الإذن لكن docs_read لا تشمله، فيرجع له صفر صفوف لا خطأ (نسخ التطبيق القديمة تتوقع ذلك).
@@ -115,7 +116,9 @@ grant insert, update, delete on public.docs to authenticated;
 grant select on public.members to authenticated;
 revoke execute on function public.password_changed() from public, anon;
 grant execute on function public.password_changed() to authenticated;
-grant execute on function public.me(), public.is_viewer(), public.is_editor(), public.is_owner(), public.is_screen() to anon, authenticated;
+-- دوال الدور للأعضاء فقط: الزائر بلا دخول لا ينفّذها (المنصة كلها للأعضاء منذ 8 ديسمبر 2026)
+revoke execute on function public.me(), public.my_role(), public.is_viewer(), public.is_editor(), public.is_owner(), public.is_screen() from public, anon;
+grant execute on function public.me(), public.my_role(), public.is_viewer(), public.is_editor(), public.is_owner(), public.is_screen() to authenticated, service_role;
 
 -- «شاشة العرض» · المسؤولية المجتمعية (قرار مدير المنصة): الشاشة لا تقرأ المبادرات ولا الشراكات نفسها
 -- (فيها روابط مجلدات الشواهد وبيانات الجهات)، بل هذه الدالة وحدها: أرقام مجمّعة لكل فرع، وعناوين ما ينتظر قرار الإدارة.
@@ -214,4 +217,4 @@ create index if not exists push_tokens_user on public.push_tokens(user_id);
 alter table public.push_tokens enable row level security;
 drop policy if exists push_tokens_own on public.push_tokens;
 create policy push_tokens_own on public.push_tokens for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_viewer());
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and (select public.is_viewer()));

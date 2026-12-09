@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Copy, Expand, Lock, Moon, Sun } from "lucide-react"
+import { Copy, Expand, Lock, Moon, Sun, X } from "lucide-react"
 import { toast } from "sonner"
 import { useStore } from "@/data/store"
 import { supabase } from "@/lib/backend"
+import { isNative } from "@/lib/native"
+import { SITE_URL } from "@/config"
 import { PageHeader, Panel } from "@/components/common"
 import { cn } from "@/lib/utils"
 
@@ -14,7 +16,13 @@ import { cn } from "@/lib/utils"
  * this page's own Supabase session through window.__andalusScreen; it never
  * refreshes the session itself, so it cannot sign the owner out. Day or night: the same stored choice as the
  * screen page (same origin, so the same localStorage key), sent to the frame and back by postMessage.
+ * The frame names index.html: inside the app the file server answers any path without an extension
+ * with the platform's own index.html, so «./screen/» showed the platform in its own frame.
+ * Full screen: the browser's own where it has one for a frame; on the iPhone (Safari and the app have none)
+ * the frame itself covers the page, turned to landscape while the phone is held upright.
  */
+const SCREEN_PAGE = "./screen/index.html"
+const STRIP = 52
 
 const VIEWS = [
   { n: 1, title: "الطلاب والانسحاب", hint: "الإشغال والانسحاب والمستهدف" },
@@ -55,7 +63,10 @@ export function DisplayPage() {
   const frame = useRef<HTMLIFrameElement>(null)
   const [view, setView] = useState(storedView)
   const [theme, setTheme] = useState<Theme>(storedTheme)
-  const [src] = useState(() => `./screen/?embed=1&view=${storedView()}&theme=${storedTheme()}`)
+  const [src] = useState(() => `${SCREEN_PAGE}?embed=1&view=${storedView()}&theme=${storedTheme()}`)
+  // the frame covering the page (phones), and the window size it is laid out for
+  const [cover, setCover] = useState(false)
+  const [box, setBox] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
 
   useEffect(() => {
     const w = window as unknown as Bridge
@@ -105,9 +116,30 @@ export function DisplayPage() {
   const full = useCallback(() => {
     const el = frame.current as (HTMLIFrameElement & { webkitRequestFullscreen?: () => void }) | null
     if (!el) return
-    if (el.requestFullscreen) void el.requestFullscreen().then(() => el.focus()).catch(() => {})
-    else el.webkitRequestFullscreen?.()
+    const d = document as Document & { webkitFullscreenEnabled?: boolean }
+    if (!isNative() && d.fullscreenEnabled && el.requestFullscreen) void el.requestFullscreen().then(() => el.focus()).catch(() => setCover(true))
+    else if (!isNative() && d.webkitFullscreenEnabled && el.webkitRequestFullscreen) el.webkitRequestFullscreen()
+    else setCover(true)
   }, [])
+
+  // covering the page: follow the window (turning the phone), keep the page still, Escape / Android back closes
+  useEffect(() => {
+    if (!cover) return
+    const size = () => setBox({ w: window.innerWidth, h: window.innerHeight })
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCover(false)
+    }
+    size()
+    const overflow = document.documentElement.style.overflow
+    document.documentElement.style.overflow = "hidden"
+    window.addEventListener("resize", size)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.documentElement.style.overflow = overflow
+      window.removeEventListener("resize", size)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [cover])
 
   // the same keys as on the TV while the page (not the frame) has focus
   useEffect(() => {
@@ -136,7 +168,8 @@ export function DisplayPage() {
       </Panel>
     )
 
-  const tvLink = new URL("./screen/", window.location.href.split("#")[0]).href
+  // the TV opens the site, never the app's internal address
+  const tvLink = isNative() ? `${SITE_URL}screen/` : new URL("./screen/", window.location.href.split("#")[0]).href
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(tvLink)
@@ -175,14 +208,15 @@ export function DisplayPage() {
               <Copy className="h-4 w-4" aria-hidden="true" />
               رابط التلفزيون
             </button>
-            <button type="button" onClick={full} className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-[15px] font-bold text-primary-foreground hover:bg-primary/90">
+            <button type="button" onClick={full} className="hidden h-11 items-center gap-2 rounded-full bg-primary px-5 text-[15px] font-bold text-primary-foreground hover:bg-primary/90 md:inline-flex">
               <Expand className="h-4 w-4" aria-hidden="true" />
               ملء الشاشة
             </button>
           </>
         }
       />
-      <div role="radiogroup" aria-label="العرض" className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">
+      <div className="flex flex-col">
+      <div role="radiogroup" aria-label="العرض" className="order-3 mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:order-1 md:mb-4 md:mt-0 md:grid-cols-3 md:gap-3">
         {VIEWS.map((v) => {
           const on = v.n === view
           return (
@@ -206,15 +240,56 @@ export function DisplayPage() {
           )
         })}
       </div>
-      <div className={cn("overflow-hidden rounded-2xl border shadow-[0_20px_40px_-20px_rgb(20_20_80/0.45)]", theme === "light" ? "bg-[#e4e4ee]" : "bg-[#05050f]")} style={{ aspectRatio: "16 / 9" }}>
-        <iframe ref={frame} src={src} title="شاشة العرض" className="block h-full w-full border-0" allow="fullscreen; screen-wake-lock" allowFullScreen />
+      {/* one frame for both: moving it to another parent would reload the views */}
+      <div
+        className={cn(
+          "order-1 md:order-2",
+          theme === "light" ? "bg-[#e4e4ee]" : "bg-[#05050f]",
+          cover ? "fixed left-0 top-0 z-[80]" : "relative overflow-hidden rounded-2xl border shadow-[0_20px_40px_-20px_rgb(20_20_80/0.45)]",
+        )}
+        style={
+          !cover
+            ? { aspectRatio: "16 / 9" }
+            : box.h > box.w
+              ? { width: box.h, height: box.w, transformOrigin: "top left", transform: `translateX(${box.w}px) rotate(90deg)` }
+              : { width: box.w, height: box.h }
+        }
+        {...(cover ? { role: "dialog", "aria-modal": true, "aria-label": "شاشة العرض", "data-state": "open" } : {})}
+      >
+        <iframe
+          ref={frame}
+          src={src}
+          title="شاشة العرض"
+          className={cn("block h-full border-0", cover ? "absolute right-0 top-0" : "w-full")}
+          // covering: a strip on the left keeps the close button off the board (and off the notch in landscape)
+          style={cover ? { width: `calc(100% - ${STRIP}px${box.h > box.w ? "" : " - env(safe-area-inset-left, 0px)"})` } : undefined}
+          allow="fullscreen; screen-wake-lock"
+          allowFullScreen
+        />
+        {cover && (
+          <button
+            type="button"
+            onClick={() => setCover(false)}
+            aria-label="إغلاق ملء الشاشة"
+            className="absolute top-2 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20"
+            style={{ left: box.h > box.w ? 4 : "calc(4px + env(safe-area-inset-left, 0px))" }}
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
-      <p className="mt-3 flex flex-wrap justify-between gap-2 text-[13.5px] text-muted-foreground">
+      {/* phones: the frame is small here, so the way to read it comes first */}
+      <button type="button" onClick={full} className="order-2 mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-[15px] font-bold text-primary-foreground hover:bg-primary/90 md:hidden">
+        <Expand className="h-4 w-4" aria-hidden="true" />
+        عرض بملء الشاشة
+      </button>
+      <p className="order-3 mt-3 hidden flex-wrap justify-between gap-2 text-[13.5px] text-muted-foreground md:flex">
         <span>
           بلوحة المفاتيح: <kbd className="rounded border bg-card px-1.5 font-bold">1</kbd>–<kbd className="rounded border bg-card px-1.5 font-bold">{COUNT}</kbd> أو الأسهم · <kbd className="rounded border bg-card px-1.5 font-bold">F</kbd> ملء الشاشة · <kbd className="rounded border bg-card px-1.5 font-bold">0</kbd> الوضع النهاري أو الليلي
         </span>
         <span>على التلفزيون: افتح الرابط وادخل بحساب «شاشة عرض» من صفحة الأعضاء، والتحكم بأرقام الريموت أو أسهمه.</span>
       </p>
+      </div>
     </>
   )
 }

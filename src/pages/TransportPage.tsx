@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { SITE_URL } from "@/config"
 import { createPortal } from "react-dom"
 import { ArrowLeft, Building2, BusFront, Check, Copy, FileDown, FileSpreadsheet, Link2, Loader2, MapPin, MapPinned, PhoneCall, Printer, QrCode, Search, Share2, ShieldCheck, X } from "lucide-react"
 import QRCode from "qrcode"
@@ -22,7 +23,7 @@ const CityMap = lazy(() => import("./transport/CityMap"))
 const TransportAdmin = lazy(() => import("./transport/Admin"))
 
 /** the public address of a view of this page (the site, never the app's internal address) */
-const SITE = "https://alandalussedu.github.io/--communications-portal/"
+const SITE = SITE_URL
 export const transportUrl = (view?: string) => `${/^https?:/.test(location.origin) && !/localhost|127\.0\.0\.1|capacitor/.test(location.origin) ? location.origin + location.pathname : SITE}#transport${view ? `-${encodeURIComponent(view)}` : ""}`
 
 const copy = (text: string, ok: string) => navigator.clipboard?.writeText(text).then(() => toast.success(ok), () => toast.error("لم يُنسخ"))

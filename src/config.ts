@@ -5,3 +5,6 @@
  */
 export const SUPABASE_URL = "https://mzuqpvqqkdolseglgvfy.supabase.co"
 export const SUPABASE_ANON_KEY = "sb_publishable_KckG1geNxChv5VgyBRuUfA_Zb6hOxf_"
+
+/** The site's public address: links meant to be shared or opened elsewhere (the app's own address is internal). */
+export const SITE_URL = "https://alandalussedu.github.io/--communications-portal/"

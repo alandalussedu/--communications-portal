@@ -137,8 +137,6 @@ export function openLibrary(go: ReturnType<typeof useRouter>["go"], q: string, g
   go({ page: "library", section })
 }
 
-const plural = (n: number) => (n === 0 ? "لا يوجد" : n === 1 ? "فرع واحد" : n === 2 ? "فرعان" : `${formatNumber(n)} ${n <= 10 ? "فروع" : "فرعًا"}`)
-
 /** «رضا العملاء وجودة التواصل»: كل فرع ونتيجته مقابل مستهدفه كما في ملفه. */
 export function IndicatorsHomePage() {
   const { data, connection, refresh } = useStore()

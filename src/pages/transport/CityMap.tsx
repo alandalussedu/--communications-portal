@@ -68,7 +68,7 @@ export default function CityMap({ cities, active, pins, focus, onCity }: { citie
     m.on("load", ready)
     m.on("style.load", () => fellBack && ready())
     // the main style did not arrive: switch to the plain backup map
-    m.on("error", (e) => !ok && !fellBack && /style|Failed to fetch|NetworkError|404|403/i.test(String((e as { error?: Error }).error?.message ?? "")) && fallBack())
+    m.on("error", (e) => !ok && !fellBack && /style|Failed to fetch|NetworkError|404|403/i.test(String((e as unknown as { error?: Error }).error?.message ?? "")) && fallBack())
     let t = setTimeout(fallBack, 9000)
     return () => {
       clearTimeout(t)
