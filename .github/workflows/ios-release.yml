@@ -1,0 +1,32 @@
+# يُصدر نسخة وافقت عليها Apple وتنتظر إصدار المطوّر (PENDING_DEVELOPER_RELEASE)، بدل زر «Release» في App Store Connect.
+# الإصدار ينشر النسخة لكل المستخدمين ولا رجعة فيه: يُشغَّل بأمر مدير المنصة فقط.
+# التشغيل يدوي: Actions ← iOS release ← Run workflow، واكتب رقم النسخة (مثل 1.0.1). يرفض أي حالة أخرى. الشيفرة في tools/asc.py.
+name: iOS release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "رقم النسخة التي وافقت عليها Apple (مثل 1.0.1)"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ios
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pyjwt cryptography
+      - name: Release the approved version
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "version must look like 1.0.1"; exit 1; }
+          python3 tools/asc.py release "$VERSION"
