@@ -6,3 +6,4 @@ key.json
 *.key
 secrets*
 dist-android
+__pycache__/
