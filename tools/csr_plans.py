@@ -7,7 +7,11 @@ connector does the reading:
   1. Read the links sheet «جمع الروابط للمسؤولية المجتمعية» (row 4 = one link per
      branch, in the order of row 3) and write map.json OUTSIDE the repo:
      {"zahra": ["<fileId>", <gid>], "hamdaniya": null, ...}
-  2. For each linked branch, fetch «<sheet>!Q1:AD90» with spreadsheets.get
+     A branch with no link in the register but whose current csrPlans doc has
+     linkSource "owner" (a link the platform owner gave directly, e.g. hamdaniya
+     and riyadh on 14 Dec 2026) keeps it: map it as
+     ["<fileId>", <sheetId>, "<sourceUrl>"] from that doc, not null.
+  2. For each linked branch, fetch «<sheet>!Q1:AD120» (riyadh runs to row 101, four projects) with spreadsheets.get
      (includeGridData, fields sheets.properties + sheets.data.rowData.values)
      and save the response as <raw-dir>/raw_<slug>.json.
   3. python3 tools/csr_plans.py --map map.json --raw-dir DIR --register-id ID --out DIR
@@ -118,7 +122,7 @@ def build(mapping,raw_dir,register_id):
         base={'branch':slug,'register':f'https://docs.google.com/spreadsheets/d/{register_id}/edit','readAt':now}
         if not reg:
             docs[slug]={**base,'status':'no-link','note':'لا يوجد رابط في سجل روابط المسؤولية المجتمعية.'}; continue
-        fid,gid=reg; d=parse(os.path.join(raw_dir,f'raw_{slug}.json'))
+        fid,gid,*given=reg; d=parse(os.path.join(raw_dir,f'raw_{slug}.json'))
         issues=[]
         if gid!=d['sheetId']:
             issues.append('الرابط في السجل لا يشير إلى ورقة المشاريع (يفتح «تجربة العملاء B1»)؛ قُرئت ورقة «PROJECTS 2027» من الملف نفسه. يُرجى تصحيح الرابط.')
@@ -131,8 +135,9 @@ def build(mapping,raw_dir,register_id):
             for st in p['steps']:
                 st['dateFlag']='before-year' if st['dateIso'] and st['dateIso']<YEAR_START else None
         docs[slug]={**base,'status':'ok','fileId':fid,'sheetId':d['sheetId'],'sheetTitle':d['sheetTitle'],
-            'sourceUrl':f"https://docs.google.com/spreadsheets/d/{fid}/edit#gid={d['sheetId']}&range=Q1:AD90",
+            'sourceUrl':given[0] if given else f"https://docs.google.com/spreadsheets/d/{fid}/edit#gid={d['sheetId']}&range=Q1:AD90",
             'summary':d['summary'],'kpi':d['kpi'],'projects':d['projects'],'issues':issues}
+        if given: docs[slug]['linkSource']='owner'  # not from the register; keep it on the next refresh
     return docs
 
 def main():
