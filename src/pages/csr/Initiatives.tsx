@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { AlertTriangle, ArrowRight, CalendarDays, FolderOpen, Loader2, Pencil, Plus, Trash2, Users } from "lucide-react"
+import { AlertTriangle, ArrowRight, CalendarDays, FileDown, FolderOpen, Loader2, Pencil, Plus, Trash2, Users } from "lucide-react"
 import { useStore } from "@/data/store"
 import type { CsrInitiative, CsrTrack } from "@/data/types"
 import {
@@ -10,6 +10,7 @@ import { matches, normalize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Banner, ChipGroup, EmptyState, OpenLink, Panel, PanelHeader, SearchField, SelectField } from "@/components/common"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { useCsrPdf } from "@/report/csr"
 import { StageChip, Stepper, Tick, btn, fmt, fmtDate } from "./ui"
 
 /* ------------------------------------------------------------ list */
@@ -28,6 +29,24 @@ export function InitiativesTab({ branch, setBranch, onOpen, onNew }: { branch: s
     .filter((i) => !q || matches(q, i.name, i.audience, i.partnerName, nameOf(i.branch)))
     .sort((a, b) => (order.get(a.branch) ?? 99) - (order.get(b.branch) ?? 99) || a.track.localeCompare(b.track) || b.updatedAt.localeCompare(a.updatedAt))
   const filtered = !!(branch || track !== "all" || stage !== "all" || q)
+  const pdf = useCsrPdf()
+  const [details, setDetails] = useState(false)
+  const exportList = () =>
+    pdf.run({
+      kind: "list",
+      inits: list,
+      all,
+      branches: branch ? data.branches.filter((b) => b.slug === branch) : data.branches,
+      allBranches: data.branches,
+      filters: [
+        branch ? nameOf(branch) : "",
+        track !== "all" ? TRACKS[track].label : "",
+        stage === "rejected" ? "غير محتسبة" : stage !== "all" ? `المرحلة: ${STAGES[Number(stage)]}` : "",
+        q.trim() ? `بحث: ${q.trim()}` : "",
+      ].filter(Boolean),
+      narrowed: track !== "all" || stage !== "all" || !!q.trim(),
+      details,
+    })
 
   return (
     <div className="space-y-4">
@@ -41,8 +60,26 @@ export function InitiativesTab({ branch, setBranch, onOpen, onNew }: { branch: s
           onChange={setStage}
           options={[{ value: "all", label: "كل المراحل" }, ...STAGES.map((s, k) => ({ value: String(k), label: s })), { value: "rejected", label: "غير محتسبة" }]}
         />
-        <div className="w-full">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <ChipGroup label="المسار" value={track} onChange={setTrack} options={[{ value: "all", label: "الكل" }, { value: "edu", label: TRACKS.edu.label }, { value: "val", label: TRACKS.val.label }]} />
+          {pdf.available && (
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="csr-pdf-details" className="flex min-h-11 cursor-pointer items-center gap-2 px-1 text-[14px]">
+                <input id="csr-pdf-details" type="checkbox" checked={details} onChange={(e) => setDetails(e.target.checked)} className="h-5 w-5 accent-[hsl(var(--primary))]" />
+                مع تفاصيل كل مبادرة
+              </label>
+              <button
+                type="button"
+                onClick={exportList}
+                disabled={!pdf.ready || pdf.busy || list.length === 0}
+                className={btn.outline}
+                title={list.length === 0 ? "لا توجد مبادرات بهذه التصفية" : `${fmt(list.length)} مبادرة بالتصفية الحالية`}
+              >
+                {pdf.busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+                تصدير PDF
+              </button>
+            </div>
+          )}
         </div>
       </Panel>
 
@@ -102,6 +139,7 @@ export function InitiativesTab({ branch, setBranch, onOpen, onNew }: { branch: s
           })}
         </ul>
       )}
+      {pdf.layer}
     </div>
   )
 }
@@ -112,6 +150,7 @@ export function InitiativeDetail({ id, onBack, onEdit }: { id: string; onBack: (
   const i = data.csrInitiatives.find((x) => x.id === id)
   const [busy, setBusy] = useState("")
   const [deciding, setDeciding] = useState(false)
+  const pdf = useCsrPdf()
   if (!i)
     return (
       <Panel>
@@ -133,10 +172,19 @@ export function InitiativeDetail({ id, onBack, onEdit }: { id: string; onBack: (
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-bold text-primary">
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        كل المبادرات
-      </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-bold text-primary">
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          كل المبادرات
+        </button>
+        {pdf.available && (
+          <button type="button" onClick={() => pdf.run({ kind: "one", init: i, all: data.csrInitiatives.filter((x) => x.year === i.year), allBranches: data.branches })} disabled={!pdf.ready || pdf.busy} className={btn.outline}>
+            {pdf.busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+            تصدير PDF
+          </button>
+        )}
+      </div>
+      {pdf.layer}
 
       <Panel className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
