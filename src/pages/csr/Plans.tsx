@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react"
-import { AlertTriangle, ArrowRight, ExternalLink, Plus } from "lucide-react"
+import { AlertTriangle, ArrowRight, ExternalLink, FileDown, Loader2, Plus } from "lucide-react"
 import { useStore } from "@/data/store"
 import type { CsrInitiative, CsrPlan, CsrPlanProject } from "@/data/types"
 import { TRACKS, blankInitiative, todayIso } from "@/data/csr"
+import { PLAN_TRACK_LABEL as TRACK_LABEL, linkedInitiative, nextStep, projectsOf, totalBudget } from "@/data/csrPlans"
+import { usePlansPdf } from "@/report/plans"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { EmptyState, Panel, PanelHeader } from "@/components/common"
@@ -14,23 +16,16 @@ import { Kpi, btn, fmt } from "./ui"
  * its own sheet; the portal only shows it and can start an initiative from it.
  */
 
-const TRACK_LABEL: Record<CsrPlanProject["track"], string> = { edu: TRACKS.edu.label, val: TRACKS.val.label, other: "مشروع إضافي" }
-
 function Approval({ v }: { v: string | null }) {
   const cls = v === "معتمد" ? "bg-ok-soft text-ok" : v === "غير معتمد" ? "bg-bad-soft text-bad" : "bg-muted text-muted-foreground"
   return <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium", cls)}>{v ?? "الاعتماد لم يُحدَّد"}</span>
 }
 
-const projectsOf = (p: CsrPlan) => (p.projects ?? []).filter((x) => !x.empty)
-const nextStep = (p: CsrPlan, today: string) =>
-  (p.projects ?? [])
-    .flatMap((x) => x.steps.filter((s) => s.dateIso && s.dateIso >= today).map((s) => ({ ...s, project: x.name })))
-    .sort((a, b) => a.dateIso!.localeCompare(b.dateIso!))[0] ?? null
-const totalBudget = (p: CsrPlan) => (p.projects ?? []).reduce((a, x) => a + (x.budget || 0), 0)
-
 export function PlansTab({ onOpen, onCreate }: { onOpen: (i: CsrInitiative) => void; onCreate: (i: CsrInitiative) => void }) {
   const { data } = useStore()
   const [sel, setSel] = useState<string | null>(null)
+  const [details, setDetails] = useState(false)
+  const pdf = usePlansPdf()
   const today = todayIso()
   const plans = useMemo(() => new Map(data.csrPlans.map((p) => [p.branch, p])), [data.csrPlans])
   const branches = data.branches
@@ -54,6 +49,23 @@ export function PlansTab({ onOpen, onCreate }: { onOpen: (i: CsrInitiative) => v
 
   return (
     <div className="flex flex-col gap-5">
+      {pdf.available && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <label htmlFor="plans-pdf-details" className="flex min-h-11 cursor-pointer items-center gap-2 px-1 text-[14px]">
+            <input id="plans-pdf-details" type="checkbox" checked={details} onChange={(e) => setDetails(e.target.checked)} className="h-5 w-5 accent-[hsl(var(--primary))]" />
+            مع تفاصيل كل مشروع
+          </label>
+          <button
+            type="button"
+            onClick={() => pdf.run({ kind: "all", plans: data.csrPlans, branches, inits: data.csrInitiatives, details })}
+            disabled={!pdf.ready || pdf.busy}
+            className={btn.outline}
+          >
+            {pdf.busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+            تصدير PDF
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="فروع عبّأت خطتها" value={fmt(withPlan)} of={fmt(branches.length)} />
         <Kpi label="مشاريع في الخطط" value={fmt(projects.length)} />
@@ -129,15 +141,17 @@ export function PlansTab({ onOpen, onCreate }: { onOpen: (i: CsrInitiative) => v
           </table>
         </div>
       </Panel>
+      {pdf.layer}
     </div>
   )
 }
 
 function PlanDetail({ plan, name, onBack, onOpen, onCreate }: { plan: CsrPlan; name: string; onBack: () => void; onOpen: (i: CsrInitiative) => void; onCreate: (i: CsrInitiative) => void }) {
   const { data, canEdit } = useStore()
+  const pdf = usePlansPdf()
   const kpi = plan.kpi ?? []
   const val = (c: string) => kpi.find((k) => k.col === c)?.value ?? "—"
-  const projects = (plan.projects ?? []).filter((x) => !x.empty)
+  const projects = projectsOf(plan)
 
   return (
     <div className="flex flex-col gap-4">
@@ -146,12 +160,20 @@ function PlanDetail({ plan, name, onBack, onOpen, onCreate }: { plan: CsrPlan; n
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
           كل الفروع
         </button>
-        {plan.sourceUrl && (
-          <a href={plan.sourceUrl} target="_blank" rel="noopener noreferrer" className={btn.small}>
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            فتح الورقة في Google Sheets
-          </a>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {pdf.available && (
+            <button type="button" onClick={() => pdf.run({ kind: "one", plan, branch: name, inits: data.csrInitiatives })} disabled={!pdf.ready || pdf.busy} className={btn.small}>
+              {pdf.busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+              تصدير PDF
+            </button>
+          )}
+          {plan.sourceUrl && (
+            <a href={plan.sourceUrl} target="_blank" rel="noopener noreferrer" className={btn.small}>
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              فتح الورقة في Google Sheets
+            </a>
+          )}
+        </div>
       </div>
       <div>
         <h2 className="text-[24px] font-extrabold">{name}</h2>
@@ -189,12 +211,13 @@ function PlanDetail({ plan, name, onBack, onOpen, onCreate }: { plan: CsrPlan; n
             </Panel>
           ) : (
             projects.map((x) => {
-              const linked = data.csrInitiatives.find((i) => i.branch === plan.branch && (i.fromPlan === `${plan.branch}:${x.track}` || (x.name && i.name.trim() === x.name.trim())))
+              const linked = linkedInitiative(plan, x, data.csrInitiatives)
               return <ProjectCard key={x.row} x={x} linked={linked ?? null} onOpen={onOpen} onCreate={canEdit && x.track !== "other" && x.name ? () => onCreate(fromPlan(plan.branch, x)) : undefined} />
             })
           )}
         </>
       )}
+      {pdf.layer}
     </div>
   )
 }

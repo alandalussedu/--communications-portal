@@ -4,21 +4,15 @@
  * the management team, optional detail cards), or one initiative alone.
  * Every number and stage comes from src/data/csr.ts, the rules the page uses.
  * The evidence-folder link never enters the file (a PDF travels outside the platform).
- *
- * Pages are not cut at fixed row counts: every block is rendered once in a
- * measuring page and packed by its real height, so a taller line box (Tajawal on
- * Windows) moves a row to the next page instead of running into the footer.
+
+ * Paging and the page frame are shared with the branch-plans report (./paged).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { Check, Minus, X } from "lucide-react"
-import { toast } from "sonner"
-import { LOGO_NAVY } from "@/assets/logo"
 import type { Branch, CsrInitiative } from "@/data/types"
 import { CONDITIONS, CSR_YEAR, STAGES, TRACKS, blockers, branchScore, canCount, charityConflict, conditions, evCount, evidenceItems, hasPartner, isCounted, lateness, scoreOne, stageOf, todayIso, trackLead } from "@/data/csr"
-import { SAVE_ERROR, useDownloads } from "@/lib/downloads"
-import { formatDate, formatNumber } from "@/lib/format"
-import { exportPdf } from "./pdf"
-import { PAGE_H, PAGE_W } from "./ReportPages"
+import { formatDate } from "@/lib/format"
+import { ActionRow, Band, H, Kpi, fmt, headCls, rowCls, safeFile, usePagedPdf, type Block } from "./paged"
 
 export type CsrReportInput =
   | {
@@ -38,11 +32,9 @@ export type CsrReportInput =
     }
   | { kind: "one"; init: CsrInitiative; all: CsrInitiative[]; allBranches: Branch[] }
 
-const fmt = (n: number) => formatNumber(n)
 const day = (d: string | null | undefined) => (d ? formatDate(d.slice(0, 10)) : "—")
 const nameIn = (branches: Branch[], slug: string) => branches.find((b) => b.slug === slug)?.name ?? slug
 const sum = (list: CsrInitiative[], f: (i: CsrInitiative) => number | null) => list.reduce((a, i) => a + (f(i) ?? 0), 0)
-const safeFile = (s: string) => s.replace(/[\\/:*?"<>|«»\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 110)
 
 export function csrReportTitle(input: CsrReportInput) {
   if (input.kind === "one") {
@@ -79,79 +71,8 @@ export function pendingActions(i: CsrInitiative, all: CsrInitiative[]): string[]
   return out
 }
 
-/* ------------------------------------------------------------ the page frame */
-const BODY_PAD = "px-12 pb-4 pt-10"
-
-function Page({ n, total, measure, children }: { n: number; total: number; measure?: boolean; children: ReactNode }) {
-  const generatedAt = useMemo(() => new Date().toISOString(), [])
-  return (
-    <div
-      className="report-page relative flex flex-col overflow-hidden bg-white font-sans text-foreground"
-      style={{ width: PAGE_W, height: PAGE_H }}
-      dir="rtl"
-      {...(measure ? { "data-measure": "" } : { "data-report-page": "" })}
-    >
-      <div className={`flex min-h-0 flex-1 flex-col ${BODY_PAD} [&>*]:shrink-0`} data-body>
-        {children}
-      </div>
-      <div className="flex items-center justify-between border-t px-12 py-3 text-[11px] text-muted-foreground">
-        <span>
-          <b className="text-foreground">شركة الأندلس التعليمية</b> · إدارة التواصل المؤسسي · للاستخدام الداخلي
-        </span>
-        <span className="num">صدر في {formatDate(generatedAt)}</span>
-        <span className="num font-bold text-primary">
-          صفحة {fmt(n)} من {fmt(total)}
-        </span>
-      </div>
-    </div>
-  )
-}
-
-function Band({ eyebrow, title, sub }: { eyebrow: string; title: string; sub: string }) {
-  return (
-    <div className="pb-5">
-      <div className="overflow-hidden rounded-xl">
-        <div className="flex items-center justify-between gap-6 bg-band px-7 py-5 text-band-foreground">
-          <div className="min-w-0">
-            <div className="text-[13px] leading-[20px] text-band-soft">{eyebrow}</div>
-            <h1 className="mt-1 text-[22px] font-extrabold leading-[32px]">{title}</h1>
-            <div className="mt-1 text-[13px] font-bold leading-[20px] text-gold">{sub}</div>
-          </div>
-          <span className="shrink-0 rounded-lg bg-white px-3 py-2">
-            <img src={LOGO_NAVY} alt="شركة الأندلس التعليمية" width={80} height={46} style={{ height: 46, width: 80 }} />
-          </span>
-        </div>
-        <div className="flex h-1">
-          <span className="flex-1" style={{ background: "#c4c4cc" }} />
-          <span className="flex-1" style={{ background: "#b8962e" }} />
-          <span className="flex-1" style={{ background: "#2a9fd6" }} />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function H({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
-  return (
-    <div className="pb-2.5 pt-4">
-      <h2 className="border-s-4 border-sky ps-2.5 text-[17px] font-extrabold leading-[26px]">{children}</h2>
-      {sub && <p className="mt-0.5 text-[11.5px] leading-[18px] text-muted-foreground">{sub}</p>}
-    </div>
-  )
-}
-
-function Kpi({ label, value, sub, warn }: { label: string; value: string; sub: string; warn?: boolean }) {
-  return (
-    <div className="rounded-lg border border-t-4 border-t-primary px-3 py-2">
-      <div className="text-[11.5px] leading-[18px] text-muted-foreground">{label}</div>
-      <div className={`num mt-0.5 text-[24px] font-extrabold leading-[32px] ${warn ? "text-warn" : "text-primary"}`}>{value}</div>
-      <div className="text-[10.5px] leading-[16px] text-muted-foreground">{sub}</div>
-    </div>
-  )
-}
-
 const STAGE_CLS = ["bg-muted text-muted-foreground", "bg-sky-soft text-sky-ink", "bg-secondary text-secondary-foreground", "bg-gold-soft text-gold-ink", "bg-ok-soft text-ok"]
-function StageTag({ i }: { i: CsrInitiative | null }) {
+export function StageTag({ i }: { i: CsrInitiative | null }) {
   const base = "inline-block whitespace-nowrap rounded-full px-2 text-[10.5px] font-bold leading-[18px]"
   if (!i) return <span className={`${base} border border-dashed font-medium text-muted-foreground`}>لم تُسجّل</span>
   if (i.decision === "rejected") return <span className={`${base} bg-bad-soft text-bad`}>غير محتسبة</span>
@@ -182,8 +103,6 @@ function Tick({ ok, children, sub }: { ok: boolean | null; children: ReactNode; 
 /* ------------------------------------------------------------ list blocks */
 const COLS_BR = "minmax(0,1fr) 92px 92px 46px 46px 52px 52px 52px 58px"
 const COLS_IN = "minmax(0,1fr) 78px 84px 58px 46px 50px 104px"
-const headCls = "grid items-end gap-x-2 rounded-t-md border-b-2 border-primary/30 bg-secondary px-2 py-1.5 text-[10.5px] font-bold leading-[15px] text-secondary-foreground"
-const rowCls = "grid items-start gap-x-2 border-b px-2 py-[7px]"
 
 function Kpis({ inits }: { inits: CsrInitiative[] }) {
   const done = inits.filter((i) => i.status === "done")
@@ -291,25 +210,8 @@ function InitRow({ i, branch }: { i: CsrInitiative; branch: string }) {
   )
 }
 
-function ActionRow({ i, branch, items }: { i: CsrInitiative; branch: string; items: string[] }) {
-  return (
-    <div className="grid items-start gap-x-3 border-b py-[7px]" style={{ gridTemplateColumns: "230px minmax(0,1fr)" }}>
-      <div className="min-w-0">
-        <div className="text-[12px] font-bold leading-[18px]">{i.name || "بلا اسم"}</div>
-        <div className="text-[10.5px] leading-[16px] text-muted-foreground">
-          {branch} · {TRACKS[i.track].short}
-        </div>
-      </div>
-      <ul className="space-y-0.5">
-        {items.map((t) => (
-          <li key={t} className="flex gap-2 text-[11.5px] leading-[18px]">
-            <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
-            <span>{t}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
+function InitActions({ i, branch, items }: { i: CsrInitiative; branch: string; items: string[] }) {
+  return <ActionRow title={i.name || "بلا اسم"} sub={`${branch} · ${TRACKS[i.track].short}`} items={items} />
 }
 
 /* ------------------------------------------------------------ one initiative */
@@ -497,10 +399,9 @@ function Note() {
   )
 }
 
-/* ------------------------------------------------------------ blocks and paging */
-type Block = { key: string; node: ReactNode; keepNext?: boolean; head?: string }
+/* ------------------------------------------------------------ blocks */
 
-function buildBlocks(input: CsrReportInput): Block[] {
+export function csrReportBlocks(input: CsrReportInput): Block[] {
   const t = csrReportTitle(input)
   const out: Block[] = [{ key: "band", node: <Band eyebrow={t.eyebrow} title={t.title} sub={t.sub} />, keepNext: true }]
   const branchOf = (slug: string) => nameIn(input.allBranches, slug)
@@ -517,7 +418,7 @@ function buildBlocks(input: CsrReportInput): Block[] {
     out.push({ key: "score", node: <div className="space-y-2"><ScoreParts i={i} /><Record i={i} /></div> })
     if (acts.length) {
       out.push({ key: "h-act", node: <H sub="ما ينتظر فريق الإدارة في هذه المبادرة.">تحتاج إجراء</H>, keepNext: true })
-      out.push({ key: "acts", node: <ActionRow i={i} branch={branchOf(i.branch)} items={acts} /> })
+      out.push({ key: "acts", node: <InitActions i={i} branch={branchOf(i.branch)} items={acts} /> })
     }
     if (i.notes) {
       out.push({ key: "h-notes", node: <H>ملاحظات</H>, keepNext: true })
@@ -546,7 +447,7 @@ function buildBlocks(input: CsrReportInput): Block[] {
   const acts = inits.map((i) => ({ i, items: pendingActions(i, all) })).filter((a) => a.items.length)
   out.push({ key: "h-act", node: <H sub="ما ينتظر فريق الإدارة في مبادرات هذا التقرير: اعتماد الخطة، أو قرار الاحتساب بعد التنفيذ.">تحتاج إجراء</H>, keepNext: true })
   if (!acts.length) out.push({ key: "act-none", node: <p className="text-[12px] leading-[19px] text-muted-foreground">لا توجد مبادرات تنتظر إجراء.</p> })
-  for (const a of acts) out.push({ key: `act-${a.i.id}`, node: <ActionRow i={a.i} branch={branchOf(a.i.branch)} items={a.items} /> })
+  for (const a of acts) out.push({ key: `act-${a.i.id}`, node: <InitActions i={a.i} branch={branchOf(a.i.branch)} items={a.items} /> })
 
   if (input.details && inits.length) {
     out.push({ key: "h-det", node: <H sub="الشروط الخمسة والشواهد الخمسة ودرجة كل مبادرة.">تفاصيل المبادرات</H>, keepNext: true })
@@ -557,118 +458,14 @@ function buildBlocks(input: CsrReportInput): Block[] {
   return out
 }
 
-type Placed = { key: string; block: Block }
-
-/** packs blocks into pages by measured height; a table row that opens a page brings its header with it */
-export function paginate(blocks: Block[], h: Record<string, number>, budget: number): Placed[][] {
-  const byKey = new Map(blocks.map((b) => [b.key, b]))
-  const pages: Placed[][] = []
-  let cur: Placed[] = []
-  let used = 0
-  for (let k = 0; k < blocks.length; k++) {
-    const b = blocks[k]
-    let need = h[b.key] ?? 0
-    // a heading or table header never ends a page: it moves with what follows it
-    for (let j = k; blocks[j].keepNext && j + 1 < blocks.length; j++) need += h[blocks[j + 1].key] ?? 0
-    if (cur.length && used + need > budget) {
-      pages.push(cur)
-      cur = []
-      used = 0
-      if (b.head && byKey.has(b.head)) {
-        cur.push({ key: `${b.head}~${pages.length}`, block: byKey.get(b.head)! })
-        used += h[b.head] ?? 0
-      }
-    }
-    cur.push({ key: b.key, block: b })
-    used += h[b.key] ?? 0
-  }
-  if (cur.length) pages.push(cur)
-  return pages
-}
-
-/** a 4px margin keeps rounding from touching the footer */
-const SAFETY = 4
-
-export function CsrReportPages({ input, onReady }: { input: CsrReportInput; onReady: () => void }) {
-  const blocks = useMemo(() => buildBlocks(input), [input])
-  const measureRef = useRef<HTMLDivElement>(null)
-  const [pages, setPages] = useState<Placed[][] | null>(null)
-
-  useLayoutEffect(() => {
-    if (pages || !measureRef.current) return
-    const body = measureRef.current.querySelector<HTMLElement>("[data-body]")!
-    const cs = getComputedStyle(body)
-    const budget = body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - SAFETY
-    const h: Record<string, number> = {}
-    body.querySelectorAll<HTMLElement>(":scope > [data-k]").forEach((el) => (h[el.dataset.k!] = el.getBoundingClientRect().height))
-        setPages(paginate(blocks, h, budget))
-  }, [pages, blocks])
-
-  useEffect(() => {
-    if (pages) onReady()
-  }, [pages, onReady])
-
-  if (!pages)
-    return (
-      <div ref={measureRef}>
-        <Page n={0} total={0} measure>
-          {blocks.map((b) => (
-            <div key={b.key} data-k={b.key}>
-              {b.node}
-            </div>
-          ))}
-        </Page>
-      </div>
-    )
-  return (
-    <>
-      {pages.map((items, p) => (
-        <Page key={p} n={p + 1} total={pages.length}>
-          {items.map((it) => (
-            <div key={it.key}>{it.block.node}</div>
-          ))}
-        </Page>
-      ))}
-    </>
-  )
-}
-
 /* ------------------------------------------------------------ export */
 /** `layer` must be rendered by the caller; it holds the off-screen pages while a PDF is being made */
 export function useCsrPdf() {
-  const downloads = useDownloads()
-  const [job, setJob] = useState<{ input: CsrReportInput; ready: () => void } | null>(null)
-  const pagesRef = useRef<HTMLDivElement>(null)
-
-  const run = async (input: CsrReportInput) => {
-    if (!downloads || job) return
-    const t = csrReportTitle(input)
-    try {
-      // every weight the pages use must be loaded before they are measured
-      await Promise.all(["400", "500", "700", "800"].map((w) => document.fonts?.load(`${w} 16px Tajawal`, "عربي 0123").catch(() => [])))
-      await document.fonts?.ready
-      await new Promise<void>((ready) => setJob({ input, ready }))
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      const blob = await exportPdf(pagesRef.current!, t.doc)
-      await downloads.save({ filename: t.file, data: blob })
-      toast.success("حُفظ ملف PDF", { description: t.file })
-    } catch (e) {
-      const err = e as { code?: string; message?: string }
-      if (err?.code === "declined") toast.message(SAVE_ERROR.declined)
-      else toast.error("لم يُحفظ الملف", { description: (err?.code && SAVE_ERROR[err.code]) || err?.message || "حدث خطأ أثناء إنشاء الملف." })
-    } finally {
-      setJob(null)
-    }
-  }
-
-  const layer = job ? (
-    <div aria-hidden="true" style={{ position: "fixed", top: 0, left: -20000, pointerEvents: "none" }}>
-      <div ref={pagesRef}>
-        <CsrReportPages input={job.input} onReady={job.ready} />
-      </div>
-    </div>
-  ) : null
-
-  /** `available` false: saving files is not possible in this view, so the button is hidden */
-  return { available: downloads !== null, ready: !!downloads, busy: !!job, run, layer }
+  const pdf = usePagedPdf()
+  const run = (input: CsrReportInput) =>
+    pdf.run(() => {
+      const t = csrReportTitle(input)
+      return { blocks: csrReportBlocks(input), doc: t.doc, file: t.file }
+    })
+  return { ...pdf, run }
 }
