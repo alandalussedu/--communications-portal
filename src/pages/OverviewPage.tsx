@@ -14,15 +14,17 @@ import {
   type BranchRow,
   type PeriodKey,
 } from "@/data/insights"
-import { formatNumber } from "@/lib/format"
+import { homeView, type HomeRow } from "@/data/indicatorsView"
+import { formatDate, formatNumber } from "@/lib/format"
 import { FILE_KIND_LABEL, searchFiles } from "@/lib/search"
 import { usePersistent } from "@/lib/persist"
 import { cn } from "@/lib/utils"
 import { ShareButton } from "@/components/ShareButton"
 import { Gate } from "@/components/Gate"
 import { Legend } from "@/components/charts"
-import { compareRows } from "@/components/BranchComparison"
-import { Banner, Panel, PanelHeader, Pill, type Tone } from "@/components/common"
+import { DataTable, type Column } from "@/components/DataTable"
+import { Banner, Dot, EmptyState, Panel, PanelHeader, Pill, Val, type Tone } from "@/components/common"
+import { FileNotes, Stat } from "./indicators/parts"
 
 export const LINK_TONE: Record<LinkState, Tone> = { direct: "ok", flagged: "warn", "file-only": "sky", missing: "neutral" }
 
@@ -137,23 +139,90 @@ export function openLibrary(go: ReturnType<typeof useRouter>["go"], q: string, g
   go({ page: "library", section })
 }
 
-/** «رضا العملاء وجودة التواصل»: كل فرع ونتيجته مقابل مستهدفه كما في ملفه. */
+/** فتح صفحة الفرع على تبويب المعامل المختار. */
+function openBranch(go: ReturnType<typeof useRouter>["go"], slug: string, ind: IndicatorKey) {
+  try {
+    sessionStorage.setItem("hub:branch-tab", JSON.stringify(ind))
+  } catch {
+    /* storage blocked: the branch opens on its first tab */
+  }
+  go({ page: "branch", slug })
+}
+
+type ChartRow = { id: string; label: string; value: number | null; valueRaw: string | null; target: number | null; targetRaw: string | null; onClick: () => void }
+const pctOf = (v: CellValue) => (v && v.unit === "%" && v.num !== null ? v.num : null)
+
+/** «رضا العملاء وجودة التواصل»: أهم ما في ملف كل فرع عن المعامل المختار. */
 export function IndicatorsHomePage() {
   const { data, connection, refresh } = useStore()
   const { go } = useRouter()
   const [period, setPeriod] = usePersistent<PeriodKey>("cc-period", "s1")
   const [ind, setInd] = usePersistent<IndicatorKey>("cc-ind", "satisfaction")
   const rows = useMemo(() => buildRows(data, period), [data, period])
-  const compare = useMemo(() => compareRows(rows, ind, go), [rows, ind, go])
+  const view = useMemo(() => homeView(rows, data.indicatorDetails, ind, period), [rows, data.indicatorDetails, ind, period])
+  const def = INDICATORS.find((i) => i.key === ind)!
+  const pShort = PERIODS.find((p) => p.key === period)!.short
+  const { cards, list, groups } = view
+  const captured = list.map((x) => x.detail?.capturedAt ?? x.s?.capturedAt ?? "").sort().pop() || null
+
+  // الرسم: نتيجة الفترة إن أُدخلت في فرع واحد على الأقل، وإلا نتيجة العام السابق مقابل مستهدف هذا العام.
+  const mode: "result" | "prior" | "none" = list.some((x) => pctOf(x.result) !== null) ? "result" : list.some((x) => pctOf(x.s?.prior ?? null) !== null) ? "prior" : "none"
+  const chart: ChartRow[] = list.map((x) => {
+    const v = mode === "result" ? x.result : (x.s?.prior ?? null)
+    const t = mode === "result" ? x.target : (x.s?.annualTarget ?? null)
+    return { id: x.b.slug, label: x.b.name, value: pctOf(v), valueRaw: pctOf(v) !== null ? v!.raw : null, target: pctOf(t), targetRaw: t?.raw ?? null, onClick: () => openBranch(go, x.b.slug, ind) }
+  })
+  const notPct = mode === "prior" ? list.filter((x) => x.s?.prior?.raw && pctOf(x.s.prior) === null) : list.filter((x) => x.result?.raw && pctOf(x.result) === null)
+
+  const columns: Column<HomeRow>[] = [
+    { key: "branch", header: "الفرع", sort: (r) => r.b.order, render: (r) => <span className="whitespace-nowrap text-[16px] font-bold">{r.b.name}</span> },
+    { key: "prior", header: "العام السابق", sort: (r) => r.s?.prior?.num ?? null, render: (r) => <Val v={r.s?.prior} empty="—" /> },
+    { key: "annual", header: "مستهدف العام", sort: (r) => r.s?.annualTarget?.num ?? null, render: (r) => <Val v={r.s?.annualTarget} empty="—" className="text-gold-ink" /> },
+    ...(period === "year" ? [] : ([{ key: "target", header: `مستهدف ${pShort}`, sort: (r) => r.target?.num ?? null, render: (r) => <Val v={r.target} empty="—" className="text-gold-ink" /> }] as Column<HomeRow>[])),
+    { key: "result", header: period === "year" ? "أداء نهاية العام" : `نتيجة ${pShort}`, sort: (r) => r.result?.num ?? null, render: (r) => <Val v={r.result} className="font-bold text-primary" /> },
+    { key: "status", header: "الحالة", render: (r) => <Pill tone={TARGET_TONE[r.status]}>{TARGET_LABEL[r.status]}</Pill> },
+    {
+      key: "stages",
+      header: "مراحل بنتيجة",
+      sort: (r) => r.stagesWithResult,
+      render: (r) =>
+        r.stages.length ? (
+          <span className="num whitespace-nowrap">
+            <span className="font-bold">{formatNumber(r.stagesWithResult)}</span> <span className="text-muted-foreground">من {formatNumber(r.stages.length)}</span>
+          </span>
+        ) : (
+          <span className="text-[14px] text-muted-foreground">لم تُقرأ</span>
+        ),
+    },
+    {
+      key: "plans",
+      header: "برامج منفّذة",
+      sort: (r) => r.plans[2],
+      render: (r) =>
+        r.plans[0] ? (
+          <span className="num whitespace-nowrap">
+            <span className="font-bold">{formatNumber(r.plans[2])}</span> <span className="text-muted-foreground">من {formatNumber(r.plans[0])}</span>
+          </span>
+        ) : (
+          <span className="text-[14px] text-muted-foreground">—</span>
+        ),
+    },
+  ]
 
   return (
-    <Gate needs={["branches", "indicators", "meta", "stages", "syncLog", "settings"]} emptyWhen={data.branches.length === 0}>
+    <Gate needs={["branches", "indicators", "meta", "indicatorDetails", "syncLog", "settings"]} emptyWhen={data.branches.length === 0}>
       <div className="flex flex-wrap items-end justify-between gap-3 pb-5 pt-6">
-        <div>
+        <div className="min-w-0">
           <p className="eyebrow">العام الدراسي <span className="num">{ACADEMIC_YEAR}</span></p>
           <h1 className="text-[28px] font-extrabold leading-tight sm:text-[32px]">رضا العملاء وجودة التواصل</h1>
+          <p className="mt-1 text-[15px] text-muted-foreground">
+            من ملف «المنصة الشاملة» لكل فرع كما كُتب فيه{captured ? <>، آخر قراءة <span className="num">{formatDate(captured)}</span></> : null}.
+          </p>
         </div>
-        <PeriodSwitch value={period} onChange={setPeriod} />
+        <div className="flex flex-wrap items-center gap-2">
+          <IndicatorSwitch value={ind} onChange={setInd} />
+          <PeriodSwitch value={period} onChange={setPeriod} />
+        </div>
       </div>
 
       {connection.kind === "error" && (
@@ -173,66 +242,94 @@ export function IndicatorsHomePage() {
         </div>
       )}
 
-      <Panel className="rise">
-        <PanelHeader
-          title="النتيجة مقابل المستهدف"
-          hint={periodLabel(period)}
-          actions={<IndicatorSwitch value={ind} onChange={setInd} />}
-        />
-        <div className="px-5 pb-5 pt-4">
-          <div className="mb-3">
-            <Legend items={[{ label: "النتيجة", className: "bg-primary" }, { label: "المستهدف", className: "bg-gold" }]} />
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label={`فروع أُدخلت نتيجة ${periodLabel(period)}`} value={cards.withResult} of={cards.read} sub={cards.read < cards.branches ? `${formatNumber(cards.branches - cards.read)} لم يُقرأ ملفها` : "في الصف الرئيسي للمعامل"} accent />
+        <Stat label="فروع حققت المستهدف" value={cards.met} of={cards.comparable || undefined} sub={cards.comparable ? "ممن نتيجته ومستهدفه نسبتان في الملف" : "لا نتيجة تُقارن بمستهدفها بعد"} />
+        <Stat label="مراحل أُدخلت نتيجتها" value={cards.stagesWithResult} of={cards.stages} sub="من المراحل المسمّاة في ملفات الفروع" />
+        <Stat label="برامج مؤشَّر عليها «تم التنفيذ»" value={cards.plans[2]} of={cards.plans[0]} sub={<>المعتمد تخطيطها <span className="num">{formatNumber(cards.plans[1])}</span></>} />
+      </ul>
+
+      {mode !== "none" && (
+        <Panel className="rise mt-5">
+          <PanelHeader
+            title={mode === "result" ? `${def.short}: النتيجة مقابل المستهدف` : `${def.short}: نتيجة العام السابق ومستهدف هذا العام`}
+            hint={mode === "result" ? periodLabel(period) : `لم تُدخل نتيجة ${periodLabel(period)} في أي فرع بعد، فيُعرض ما في الملفات الآن.`}
+          />
+          <div className="px-5 pb-5 pt-4">
+            <div className="mb-3">
+              <Legend items={[{ label: mode === "result" ? "النتيجة" : "نتيجة العام السابق", className: mode === "result" ? "bg-primary" : "bg-sky" }, { label: mode === "result" ? "المستهدف" : "مستهدف العام", className: "bg-gold" }]} />
+            </div>
+            <BranchChart rows={chart} barClass={mode === "result" ? "bg-primary" : "bg-sky"} valueLabel={mode === "result" ? "النتيجة" : "نتيجة العام السابق"} />
+            {notPct.length > 0 && (
+              <p className="mt-3 text-[14px] text-muted-foreground">
+                {mode === "prior" ? "نتيجة العام السابق" : "النتيجة"} في {formatNumber(notPct.length)} {notPct.length === 1 ? "فرع" : "فروع"} ليست نسبة مئوية في الملف (مثل{" "}
+                <span className="num" dir="ltr">{(mode === "prior" ? notPct[0].s!.prior! : notPct[0].result!).raw}</span>)، فلا تُرسم ولا تُقارن بالمستهدف.
+              </p>
+            )}
           </div>
-          <BranchChart rows={compare} />
-        </div>
-      </Panel>
+        </Panel>
+      )}
 
       <Panel className="rise mt-5 overflow-hidden">
-        <PanelHeader title="مقارنة الفروع" />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[620px] text-[15px]">
-            <thead>
-              <tr className="border-b bg-muted/50 text-[14px] text-muted-foreground">
-                <th scope="col" className="px-5 py-2.5 text-start font-medium">الفرع</th>
-                {INDICATORS.map((it) => (
-                  <th key={it.key} scope="col" className="px-3 py-2.5 text-start font-medium">{it.short}</th>
-                ))}
-                <th scope="col" className="w-8" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.b.slug} onClick={() => go({ page: "branch", slug: r.b.slug })} className="cursor-pointer border-b last:border-b-0 hover:bg-accent/50">
-                  <th scope="row" className="px-5 py-3 text-start font-bold">{r.b.name}</th>
-                  {INDICATORS.map((it) => {
-                    const c = r.ind[it.key]
-                    return (
-                      <td key={it.key} className="px-3 py-3">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {c.result?.raw && <span className="num font-bold text-primary" dir="ltr">{c.result.raw}</span>}
-                          {c.target?.raw && <span className="num text-[13px] text-gold-ink" dir="ltr">{c.result?.raw ? "/ " : ""}{c.target.raw}</span>}
-                          <Pill tone={TARGET_TONE[c.status]}>{TARGET_LABEL[c.status]}</Pill>
-                        </span>
-                      </td>
-                    )
-                  })}
-                  <td className="px-3"><ArrowLeft className="h-4 w-4 text-muted-foreground" aria-hidden="true" /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PanelHeader title="الفروع" hint={`${def.title} في كل فرع. اضغط الفرع لفتح مراحله وخطة عمله.`} />
+        <DataTable
+          caption={`${def.title} في كل فرع`}
+          rows={list}
+          columns={columns}
+          rowKey={(r) => r.b.slug}
+          onRowClick={(r) => openBranch(go, r.b.slug, ind)}
+          rowLabel={(r) => `فتح فرع ${r.b.name}`}
+          stickyFirst
+        />
       </Panel>
+
+      <Panel className="mt-5">
+        <PanelHeader title="تحتاج متابعة" hint="عدّ لما في الملفات، وكل فرع يفتح صفحته." />
+        {view.allWithoutResult && (
+          <p className="border-b px-5 py-3 text-[15px] text-muted-foreground">
+            لم تُدخل نتيجة {periodLabel(period)} في الصف الرئيسي لأي فرع بعد.
+          </p>
+        )}
+        {groups.length === 0 ? (
+          !view.allWithoutResult && <EmptyState compact title="لا شيء يحتاج متابعة" body="كل فرع له نتيجة ومسؤول لكل مرحلة وبرامج معتمدة." />
+        ) : (
+          <ul className="divide-y">
+            {groups.map((g) => (
+              <li key={g.key} className="px-5 py-4">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <h3 className="flex items-center gap-2 text-[17px] font-bold">
+                    <Dot tone={g.tone} />
+                    {g.title}
+                    <span className="num text-[14px] font-medium text-muted-foreground">{formatNumber(g.items.length)} {g.items.length === 1 ? "فرع" : "فروع"}</span>
+                  </h3>
+                  <p className="text-[14px] text-muted-foreground">{g.hint}</p>
+                </div>
+                <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                  {g.items.map((it) => (
+                    <li key={it.slug}>
+                      <button type="button" onClick={() => openBranch(go, it.slug, ind)} className="inline-flex min-h-9 items-center gap-2 rounded-full border bg-card px-3 py-1 text-[15px] hover:bg-accent">
+                        {it.name}
+                        {it.text && <span className="num text-[14px] font-bold text-muted-foreground" dir="rtl">{it.text}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      <FileNotes groups={list.map((x) => ({ key: x.b.slug, name: x.b.name, notes: x.notes, onOpen: () => openBranch(go, x.b.slug, ind) }))} />
     </Gate>
   )
 }
 
-
-/** Horizontal bars, one row per branch: navy bar for the result, gold tick for the target. Percentages only. */
-function BranchChart({ rows }: { rows: ReturnType<typeof compareRows> }) {
+/** Horizontal bars, one row per branch: a bar for the value, gold tick for the target. Percentages only. */
+function BranchChart({ rows, barClass, valueLabel }: { rows: ChartRow[]; barClass: string; valueLabel: string }) {
   return (
     <div>
-      <div className="mb-1 grid grid-cols-[9rem_minmax(0,1fr)_5.5rem] gap-3 text-[12px] text-muted-foreground" aria-hidden="true">
+      <div className="mb-1 grid grid-cols-[7.75rem_minmax(0,1fr)_3.75rem] gap-3 text-[12px] text-muted-foreground sm:grid-cols-[9rem_minmax(0,1fr)_5.5rem]" aria-hidden="true">
         <span />
         <span className="flex justify-between">
           <span className="num">0%</span>
@@ -247,17 +344,17 @@ function BranchChart({ rows }: { rows: ReturnType<typeof compareRows> }) {
             <button
               type="button"
               onClick={r.onClick}
-              className="grid w-full grid-cols-[9rem_minmax(0,1fr)_5.5rem] items-center gap-3 rounded-md px-1 py-1 text-start hover:bg-accent/60"
-              aria-label={`${r.label}: النتيجة ${r.valueRaw ?? "غير متاحة"}، المستهدف ${r.targetRaw ?? "غير منقول"}`}
+              className="grid w-full grid-cols-[7.75rem_minmax(0,1fr)_3.75rem] items-center gap-3 rounded-md px-1 py-1 text-start hover:bg-accent/60 sm:grid-cols-[9rem_minmax(0,1fr)_5.5rem]"
+              aria-label={`${r.label}: ${valueLabel} ${r.valueRaw ?? "غير متاحة"}، المستهدف ${r.targetRaw ?? "غير مكتوب"}`}
             >
               <span className="truncate text-[15px] font-medium">{r.label}</span>
               <span className="relative h-3 rounded-full bg-muted">
                 <span className="pointer-events-none absolute inset-y-0 start-1/2 w-px bg-border" aria-hidden="true" />
                 {r.value !== null && (
-                  <span className="grow-x absolute inset-y-0 start-0 rounded-full bg-primary" style={{ width: `${Math.min(100, r.value)}%`, animationDelay: `${i * 40}ms` }} />
+                  <span className={cn("grow-x absolute inset-y-0 start-0 rounded-full", barClass)} style={{ width: `${Math.max(0, Math.min(100, r.value))}%`, animationDelay: `${i * 40}ms` }} />
                 )}
                 {r.target !== null && (
-                  <span className="absolute -top-1 bottom-[-4px] w-[3px] rounded-full bg-gold" style={{ insetInlineStart: `calc(${Math.min(100, r.target)}% - 1.5px)` }} aria-hidden="true" />
+                  <span className="absolute -top-1 bottom-[-4px] w-[3px] rounded-full bg-gold" style={{ insetInlineStart: `calc(${Math.max(0, Math.min(100, r.target))}% - 1.5px)` }} aria-hidden="true" />
                 )}
               </span>
               <span className="num text-end text-[14px]" dir="ltr">

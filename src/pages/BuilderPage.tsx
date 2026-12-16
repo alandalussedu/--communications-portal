@@ -28,15 +28,16 @@ export function BuilderPage() {
   const [inds, setInds] = usePersistent<IndicatorKey[]>("rb-inds", ["satisfaction", "communication"])
   const [includePlans, setIncludePlans] = usePersistent("rb-plans", true)
   const [charts, setCharts] = usePersistent("rb-charts", true)
+  const [includeStages, setIncludeStages] = usePersistent("rb-stages", false)
   const [busy, setBusy] = useState<null | "pdf" | "xlsx">(null)
   const [progress, setProgress] = useState("")
   const [stamp, setStamp] = useState(() => new Date())
 
   const pickedValid = picked.filter((s) => data.branches.some((b) => b.slug === s))
-  const opts: ReportOptions = { period, branches: scope === "pick" ? pickedValid : [], indicators: inds, includePlans, charts }
+  const opts: ReportOptions = { period, branches: scope === "pick" ? pickedValid : [], indicators: inds, includePlans, charts, includeStages }
   const invalid = inds.length === 0 ? "اختر معاملًا واحدًا على الأقل." : scope === "pick" && pickedValid.length === 0 ? "اختر فرعًا واحدًا على الأقل، أو «جميع الفروع»." : null
 
-  const model = useMemo(() => (invalid ? null : buildReport(data, opts, stamp)), [data, period, scope, pickedValid.join(","), inds.join(","), includePlans, charts, stamp]) // eslint-disable-line react-hooks/exhaustive-deps
+  const model = useMemo(() => (invalid ? null : buildReport(data, opts, stamp)), [data, period, scope, pickedValid.join(","), inds.join(","), includePlans, charts, includeStages, stamp]) // eslint-disable-line react-hooks/exhaustive-deps
   const pages = useMemo(() => (model ? reportPages(model) : []), [model])
 
   const pagesRef = useRef<HTMLDivElement>(null)
@@ -89,7 +90,7 @@ export function BuilderPage() {
         title="مولّد التقرير التنفيذي"
         description="اختر الفترة والفروع والمعاملين، وراجع التقرير قبل تصديره. كل خيار يغيّر محتوى التقرير مباشرة."
       />
-      <Gate needs={["branches", "indicators", "stages", "syncLog", "meta", "settings", "alertState"]} emptyWhen={data.branches.length === 0}>
+      <Gate needs={["branches", "indicators", "indicatorDetails", "syncLog", "meta", "settings", "alertState"]} emptyWhen={data.branches.length === 0}>
         <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
           <Panel className="lg:sticky lg:top-20">
             <PanelHeader title="إعداد التقرير" />
@@ -154,6 +155,10 @@ export function BuilderPage() {
                 <label className="flex items-center gap-2 text-[16px]">
                   <input type="checkbox" checked={includePlans} onChange={(e) => setIncludePlans(e.target.checked)} className="h-4 w-4 accent-[hsl(var(--primary))]" />
                   تضمين الخطط العلاجية والتحسينية
+                </label>
+                <label className="mt-1.5 flex items-center gap-2 text-[16px]">
+                  <input type="checkbox" checked={includeStages} onChange={(e) => setIncludeStages(e.target.checked)} className="h-4 w-4 accent-[hsl(var(--primary))]" />
+                  تضمين صفحات المراحل (صفحة لكل معامل في كل فرع)
                 </label>
                 <div className="mt-2 flex flex-wrap gap-4 text-[16px]">
                   <label className="flex items-center gap-2">

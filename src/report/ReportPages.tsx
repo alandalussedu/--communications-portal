@@ -261,8 +261,8 @@ export function reportPages(m: ReportModel): ReactNode[] {
     ))
   })
 
-  /* 5 · stage detail for branches whose stages were read */
-  for (const sb of m.stageBranches) {
+  /* 5 · stage detail, when asked for */
+  for (const sb of m.opts.includeStages ? m.stageBranches : []) {
     for (const g of sb.byIndicator) {
       chunk(g.stages, 22).forEach((part, pi) =>
         add((n, t) => (

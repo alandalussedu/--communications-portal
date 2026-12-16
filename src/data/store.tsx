@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import type { JourneyDoc, WebsiteNews, BranchContacts, CsrPlan, PbxBranchReport, PbxDirectory, PbxOfficer, PbxReport, StudentCounts, StudentTarget, AlertState, Branch, CalendarEvent, CollectionName, ComplaintReport, CsrInitiative, CsrPartner, Competitor, CompetitorsMeta, ConnectionState, FileItem, IndicatorKey, IndicatorSummary, Meta, RemedialFile, RemedialLogEntry, RemedialMonthly, RemedialRow, RemedialStage, RemedialSync, Settings, SocialAccount, SocialReading, StageSummary, SyncEvent } from "./types"
+import type { IndicatorDetailDoc, JourneyDoc, WebsiteNews, BranchContacts, CsrPlan, PbxBranchReport, PbxDirectory, PbxOfficer, PbxReport, StudentCounts, StudentTarget, AlertState, Branch, CalendarEvent, CollectionName, ComplaintReport, CsrInitiative, CsrPartner, Competitor, CompetitorsMeta, ConnectionState, FileItem, IndicatorKey, IndicatorSummary, Meta, RemedialFile, RemedialLogEntry, RemedialMonthly, RemedialRow, RemedialStage, RemedialSync, Settings, SocialAccount, SocialReading, StageSummary, SyncEvent } from "./types"
 import { buildLink } from "./links"
+import { expandDetails } from "./indicators"
 import { cryptoAvailable, decryptDoc, encryptDoc, fromB64, importDataKey, isEncrypted, keyIdOf, unwrapKey, wrapKey, type VaultDoc } from "@/lib/vault"
 import { standalonePage } from "@/lib/runtime"
 import { backendConfigured, backendRuntime, onSignInChange, sessionUserId, signOut } from "@/lib/backend"
@@ -56,6 +57,9 @@ async function waitForRuntime(ms = 4000): Promise<Window["claude"] | null> {
 export type Data = {
   branches: Branch[]
   indicators: IndicatorSummary[]
+  /** تفاصيل كل معامل في كل فرع كما قُرئت من ملفه. */
+  indicatorDetails: IndicatorDetailDoc[]
+  /** المراحل، مشتقة من `indicatorDetails` (ليست مجموعة في القاعدة). */
   stages: StageSummary[]
   files: FileItem[]
   meta: Meta | null
@@ -92,8 +96,8 @@ export type Data = {
   contacts: BranchContacts | null
 }
 
-const EMPTY: Data = { branches: [], indicators: [], stages: [], files: [], meta: null, syncLog: [], settings: null, alertState: [], socialAccounts: [], socialReadings: [], remedialFiles: [], remedialStages: [], remedialRows: [], remedialMonthly: [], remedialLog: [], remedialSync: [], events: [], competitors: [], competitorsMeta: null, complaintReports: [], csrInitiatives: [], csrPartners: [], pbxOfficers: [], pbxReports: [], pbxBranchReports: [], pbxDirectory: null, csrPlans: [], studentCounts: [], journey: [], websiteNews: [], contacts: null }
-const COLLECTIONS: CollectionName[] = ["branches", "indicators", "stages", "files", "meta", "syncLog", "settings", "alertState", "socialAccounts", "socialReadings", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "events", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey", "websiteNews"]
+const EMPTY: Data = { branches: [], indicators: [], indicatorDetails: [], stages: [], files: [], meta: null, syncLog: [], settings: null, alertState: [], socialAccounts: [], socialReadings: [], remedialFiles: [], remedialStages: [], remedialRows: [], remedialMonthly: [], remedialLog: [], remedialSync: [], events: [], competitors: [], competitorsMeta: null, complaintReports: [], csrInitiatives: [], csrPartners: [], pbxOfficers: [], pbxReports: [], pbxBranchReports: [], pbxDirectory: null, csrPlans: [], studentCounts: [], journey: [], websiteNews: [], contacts: null }
+const COLLECTIONS: CollectionName[] = ["branches", "indicators", "indicatorDetails", "files", "meta", "syncLog", "settings", "alertState", "socialAccounts", "socialReadings", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "events", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey", "websiteNews"]
 const NONE_LOADED = Object.fromEntries(COLLECTIONS.map((c) => [c, false])) as Record<CollectionName, boolean>
 
 /**
@@ -101,7 +105,7 @@ const NONE_LOADED = Object.fromEntries(COLLECTIONS.map((c) => [c, false])) as Re
  * (`{ enc }`) and only become readable after the vault is opened. A document
  * still in plain form (before the move to encryption) passes through as is.
  */
-export const PROTECTED: CollectionName[] = ["branches", "indicators", "stages", "meta", "syncLog", "alertState", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey", "websiteNews"]
+export const PROTECTED: CollectionName[] = ["branches", "indicators", "indicatorDetails", "meta", "syncLog", "alertState", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey", "websiteNews"]
 const PROTECTED_SET = new Set<CollectionName>(PROTECTED)
 
 export type VaultStatus = "loading" | "none" | "locked" | "unlocked" | "unsupported"
@@ -214,7 +218,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   /** Puts a collection's rows into the data, opening encrypted ones when the key is available. */
   const ingest = useCallback(async (name: CollectionName, rows: Row[]) => {
     if (!PROTECTED_SET.has(name)) {
-      setData((prev) => ({ ...prev, [name]: sortData(name, rows), ...(name === "settings" ? { contacts: ((rows as { id: string }[]).find((r) => r.id === "contacts") ?? null) as BranchContacts | null } : {}) }))
+      setData((prev) => ({ ...prev, [name]: sortData(name, rows), ...(name === "settings" ? { contacts: ((rows as { id: string }[]).find((r) => r.id === "contacts") ?? null) as BranchContacts | null } : {}) , ...(name === "indicatorDetails" ? { stages: expandDetails(sortData("indicatorDetails", rows)) } : {}) }))
       setLoaded((prev) => (prev[name] ? prev : { ...prev, [name]: true }))
       return
     }
@@ -240,7 +244,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }),
     )
     if (seqRef.current[name] !== seq) return
-    setData((prev) => ({ ...prev, [name]: sortData(name, opened.filter(Boolean) as Row[]), ...(name === "settings" ? { contacts: ((opened.filter(Boolean) as { id: string }[]).find((r) => r.id === "contacts") ?? null) as BranchContacts | null } : {}) }))
+    setData((prev) => ({ ...prev, [name]: sortData(name, opened.filter(Boolean) as Row[]), ...(name === "settings" ? { contacts: ((opened.filter(Boolean) as { id: string }[]).find((r) => r.id === "contacts") ?? null) as BranchContacts | null } : {}) , ...(name === "indicatorDetails" ? { stages: expandDetails(sortData("indicatorDetails", opened.filter(Boolean) as Row[])) } : {}) }))
     setHiddenBy((prev) => ({ ...prev, [name]: { hidden, failed } }))
     setLoaded((prev) => (prev[name] ? prev : { ...prev, [name]: true }))
   }, [])

@@ -30,6 +30,8 @@ export type ReportOptions = {
   indicators: IndicatorKey[]
   includePlans: boolean
   charts: boolean
+  /** صفحة لكل معامل في كل فرع بمراحله. تُطلب صراحة لأنها نحو 30 صفحة لكل الفروع. */
+  includeStages?: boolean
 }
 
 export type SourceLine = {

@@ -7,6 +7,7 @@
 import type { Branch, CellValue, IndicatorKey, IndicatorSummary, StageSummary, SyncEvent } from "./types"
 import type { Data } from "./store"
 import { INDICATORS, resolveLink } from "./links"
+import { mainRowNotes } from "./indicators"
 
 /* ------------------------------------------------------------ periods */
 export type PeriodKey = "s1" | "s2" | "year"
@@ -229,16 +230,19 @@ export function buildAlerts(data: Data, now = new Date()): Alert[] {
         ["أداء نهاية العام", s.yearEnd],
       ]
       const bad = cells.filter(([, v]) => v?.raw && /loading|#ref|#n\/a|#value|#div|#error/i.test(v.raw)).map(([k]) => k)
-      if (bad.length || s.note) {
-        const loading = bad.length || /Loading/i.test(s.note ?? "")
+      // ملاحظة محفوظة مع الصف إن وُجدت، وإلا ما يظهر من أخطاء الإدخال في الصف نفسه
+      const derived = mainRowNotes(s).filter((n) => !/الخلية فيها/.test(n))
+      const note = s.note ?? (derived.length ? derived.join(" ") : null)
+      if (bad.length || note) {
+        const loading = bad.length || /Loading/i.test(note ?? "")
         out.push({
           id: `invalid__${s.id}`,
-          signature: `${s.capturedAt}|${s.note ?? ""}`,
+          signature: note ?? bad.join("|"),
           kind: "invalid",
-          severity: loading || /0\.00%/.test(s.note ?? "") ? "medium" : "low",
+          severity: loading || /مكتوب 0(\.0+)?%|فوق 100%/.test(note ?? "") ? "medium" : "low",
           title: loading ? `${s.title} في فرع ${b.name}: خلية لم تُنقل قيمتها` : `${s.title} في فرع ${b.name}: بيانات ناقصة أو غير منطقية في الملف`,
           branch: b,
-          reason: s.note ?? `الخلايا التالية تحمل نصًا غير صالح: ${bad.join("، ")}.`,
+          reason: note ?? `الخلايا التالية تحمل نصًا غير صالح: ${bad.join("، ")}.`,
           detectedAt: s.capturedAt,
           route,
         })

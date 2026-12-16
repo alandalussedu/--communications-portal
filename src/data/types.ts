@@ -91,8 +91,56 @@ export type StageSummary = {
   components?: string[]
   studentCount?: CellValue
   subIndicators?: SubIndicator[]
+  /** «عدد المشاركات» المستهدفة / المخطط لها / المنفذة، كما كُتبت في الملف (جودة التواصل). */
+  participation?: { target: CellValue; planned: CellValue; executed: CellValue }
+  /** عدّ صفوف خطة العمل لكل نوع وفصل. */
+  plans?: StagePlans
+  /** برامج لها اسم وبلا خانة اعتماد. */
+  noBox?: number
+  /** برامج مكتوبة في جدول غير جدولها، فلم تُعدّ. */
+  odd?: number
   source: string
   capturedAt: string
+}
+
+/** عدّ صفوف خطة العمل: [مخططة، معتمدة، مؤشَّر عليها «تم التنفيذ»]. */
+export type PlanCount = [number, number, number]
+/** part = خطة مشاركة أولياء الأمور، prog = خطة البرامج. المفتاح الداخلي رقم الفصل، و"0" لما لم يُكتب فصله. */
+export type StagePlans = Partial<Record<"part" | "prog", Record<string, PlanCount>>>
+
+/** مرحلة كما تحفظها `tools/indicators.py` (مفاتيح قصيرة، والقيم نص الخلية كما هو). */
+export type RawStage = {
+  n: string
+  o?: string
+  /** [العام السابق، مستهدف العام، مستهدف ف1، نتيجة ف1، مستهدف ف2، نتيجة ف2، نهاية العام] */
+  v?: (string | null)[]
+  /** صف لكل مكوّن في `cn`: [لكل طالب، مستهدف العام، مستهدف ف1، نتيجة ف1، مستهدف ف2، نتيجة ف2، نهاية العام] */
+  c?: (string | null)[][]
+  cn?: string[]
+  sc?: string | null
+  /** [المستهدفة، المخطط لها، المنفذة] */
+  p?: (string | null)[]
+  w?: StagePlans
+  nb?: number
+  x?: number
+}
+
+/** تفاصيل معامل في فرع: مكوناته، أبرز الملاحظات، ومراحله المسمّاة. المجموعة `indicatorDetails`. */
+export type IndicatorDetailDoc = {
+  id: string
+  v: number
+  branch: string
+  indicator: IndicatorKey
+  /** [الاسم، العام السابق، مستهدف العام، مستهدف ف1، نتيجة ف1، مستهدف ف2، نتيجة ف2، نهاية العام] */
+  comp: (string | null)[][]
+  cn: string[]
+  highlights: [string, string][]
+  stages: RawStage[]
+  /** قوالب مراحل في الملف بلا اسم (غير مستخدمة). */
+  unnamed: number
+  source: string
+  capturedAt: string
+  hash?: string
 }
 
 /** One file or folder in the library. Each link from the source sheet is its own item. */
@@ -205,7 +253,7 @@ export type Meta = {
   sources: SourceInfo[]
 }
 
-export type CollectionName = "branches" | "indicators" | "stages" | "files" | "meta" | "syncLog" | "settings" | "alertState" | "socialAccounts" | "socialReadings" | "remedialFiles" | "remedialStages" | "remedialRows" | "remedialMonthly" | "remedialLog" | "remedialSync" | "events" | "competitors" | "competitorsMeta" | "complaintReports" | "csrInitiatives" | "csrPartners" | "pbxOfficers" | "pbxReports" | "pbxBranchReports" | "pbxDirectory" | "csrPlans" | "studentCounts" | "journey" | "websiteNews"
+export type CollectionName = "branches" | "indicators" | "indicatorDetails" | "files" | "meta" | "syncLog" | "settings" | "alertState" | "socialAccounts" | "socialReadings" | "remedialFiles" | "remedialStages" | "remedialRows" | "remedialMonthly" | "remedialLog" | "remedialSync" | "events" | "competitors" | "competitorsMeta" | "complaintReports" | "csrInitiatives" | "csrPartners" | "pbxOfficers" | "pbxReports" | "pbxBranchReports" | "pbxDirectory" | "csrPlans" | "studentCounts" | "journey" | "websiteNews"
 
 /* ------------------------------------------------------------ branch CSR plans, read from «PROJECTS 2027» in each branch file */
 export type CsrPlanStep = { action: string; owner: string; date: string; dateIso: string | null; dateFlag: "before-year" | null; budget: string; budgetNum: number | null; item: string; tech: string; reply: string; row: number }

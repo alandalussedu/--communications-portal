@@ -98,7 +98,7 @@ export function ReportsPage() {
           </button>
         ))}
       </div>
-      <Gate needs={["branches", "indicators", "stages", "syncLog", "settings"]} emptyWhen={data.branches.length === 0}>
+      <Gate needs={["branches", "indicators", "indicatorDetails", "syncLog", "settings"]} emptyWhen={data.branches.length === 0}>
         {view === "table" && <ComparisonTable />}
         {view === "compare" && <TargetComparison />}
         {view === "cards" && (

@@ -11,7 +11,7 @@ import { Banner, Dot, EmptyState, OpenLink, PageHeader, Panel, PanelHeader, Pill
 const COLLECTION_LABEL: Partial<Record<CollectionName, string>> = {
   branches: "الفروع وروابطها",
   indicators: "الصفوف الرئيسية للمعاملات",
-  stages: "سجلات المراحل",
+  indicatorDetails: "تفاصيل المعاملين (المراحل وخطط العمل)",
   files: "ملفات المكتبة",
   meta: "بيانات المصادر",
   syncLog: "سجل المزامنة",
@@ -25,7 +25,7 @@ export function SourcesPage() {
   const counts: Partial<Record<CollectionName, number>> = {
     branches: data.branches.length,
     indicators: data.indicators.length,
-    stages: data.stages.length,
+    indicatorDetails: data.indicatorDetails.length,
     files: data.files.length,
     meta: data.meta ? 1 : 0,
     syncLog: data.syncLog.length,

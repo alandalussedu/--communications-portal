@@ -3,30 +3,33 @@ import { ChevronLeft, ExternalLink } from "lucide-react"
 import { useRouter } from "@/lib/router"
 import { useStore } from "@/data/store"
 import { INDICATORS, LINK_STATE_LABEL, resolveLink } from "@/data/links"
-import type { Branch, CellValue, IndicatorKey, IndicatorSummary, StageSummary, SyncEvent } from "@/data/types"
+import type { Branch, CellValue, IndicatorDetailDoc, IndicatorKey, IndicatorSummary, StageSummary, SyncEvent } from "@/data/types"
 import {
   COMPLETE_LABEL,
   COMPLETE_TONE,
   FRESH_LABEL,
   FRESH_TONE,
   PERIODS,
-  SATISFACTION_COMPONENTS,
   TARGET_LABEL,
   TARGET_TONE,
   buildRows,
   periodCells,
+  periodLabel,
   sharedEvents,
   targetStatus,
   type BranchRow,
+  type PeriodKey,
 } from "@/data/insights"
+import { TERM_LABEL, branchComponents, fileNotes, hasResult, planKindLabel, planShape, planTotals, stageName, type PlanKind } from "@/data/indicators"
 import { formatDate, formatNumber, matches } from "@/lib/format"
 import { usePersistent } from "@/lib/persist"
 import { cn } from "@/lib/utils"
 import { Gate } from "@/components/Gate"
 import { DataTable, type Column } from "@/components/DataTable"
-import { GroupBars, JourneyChart, JourneySteps, Legend, StackedBars, journey } from "@/components/charts"
+import { JourneyChart, JourneySteps, Legend, journey } from "@/components/charts"
 import { Banner, ChipGroup, EmptyState, Octagram, OpenLink, Panel, PanelHeader, Pill, SearchField, Val } from "@/components/common"
-import { IndicatorSwitch, LINK_TONE, latestResult } from "./OverviewPage"
+import { LINK_TONE, PeriodSwitch, latestResult } from "./OverviewPage"
+import { FileNotes, PlanMeter } from "./indicators/parts"
 
 const SOURCE_NAMES: Record<string, string> = {
   "abha-snapshot": "نسخة نصية من ملف المنصة الشاملة",
@@ -47,16 +50,12 @@ export function BranchPage({ slug }: { slug: string }) {
     <>
       <nav aria-label="مسار الصفحة" className="pt-6 text-[15px] text-muted-foreground">
         <button type="button" onClick={() => go({ page: "indicators" })} className="hover:text-foreground hover:underline">
-          المؤشرات
-        </button>
-        <ChevronLeft className="mx-1 inline h-4 w-4" aria-hidden="true" />
-        <button type="button" onClick={() => go({ page: "indicators" })} className="hover:text-foreground hover:underline">
-          مقارنة الفروع
+          رضا العملاء وجودة التواصل
         </button>
         <ChevronLeft className="mx-1 inline h-4 w-4" aria-hidden="true" />
         <span className="text-foreground">{row ? row.b.name : "فرع"}</span>
       </nav>
-      <Gate needs={["branches", "indicators", "stages", "syncLog", "settings", "alertState", "meta"]}>
+      <Gate needs={["branches", "indicators", "indicatorDetails", "syncLog", "settings", "alertState", "meta"]}>
         {!row ? (
           <Panel className="mt-6">
             <EmptyState
@@ -77,19 +76,18 @@ export function BranchPage({ slug }: { slug: string }) {
   )
 }
 
-type Tab = "satisfaction" | "communication" | "plans" | "stages" | "log"
+type Tab = "satisfaction" | "communication" | "log"
 const SECTIONS: [Tab, string][] = [
   ["satisfaction", "رضا العملاء"],
   ["communication", "جودة التواصل"],
-  ["plans", "الخطط"],
-  ["stages", "المراحل"],
   ["log", "سجل التحديثات"],
 ]
 
 function BranchBody({ row, summaries }: { row: BranchRow; summaries: IndicatorSummary[] }) {
   const { b, sync, fresh, complete, stages } = row
+  const { data } = useStore()
   const [saved, setTab] = usePersistent<Tab>("branch-tab", "satisfaction")
-  // a tab saved before «التنبيهات» was removed falls back to the first one
+  // a tab saved before «الخطط» and «المراحل» were folded into each indicator falls back to the first one
   const tab: Tab = SECTIONS.some(([k]) => k === saved) ? saved : "satisfaction"
 
   return (
@@ -199,41 +197,15 @@ function BranchBody({ row, summaries }: { row: BranchRow; summaries: IndicatorSu
 
       <div id="branch-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {(tab === "satisfaction" || tab === "communication") && (
-          <IndicatorSection key={tab} b={b} ind={tab} s={summaries.find((x) => x.indicator === tab)} stages={stages} />
+          <IndicatorSection
+            key={tab}
+            b={b}
+            ind={tab}
+            s={summaries.find((x) => x.indicator === tab)}
+            stages={stages.filter((x) => x.indicator === tab)}
+            detail={data.indicatorDetails.find((x) => x.branch === b.slug && x.indicator === tab)}
+          />
         )}
-
-        {tab === "plans" && (
-          <section className="mt-6" aria-labelledby="plans-title">
-            <h2 id="plans-title" className="text-[24px] font-bold">الخطط العلاجية والتحسينية</h2>
-            <p className="text-[16px] text-muted-foreground">قسمان منفصلان، يُعرض فيهما ما يرد في ملف الفرع فقط.</p>
-            <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-              {(["الخطط العلاجية", "الخطط التحسينية"] as const).map((t) => (
-                <Panel key={t}>
-                  <PanelHeader title={t} />
-                  <EmptyState
-                    compact
-                    title={complete === "full" ? `لا يوجد جدول ${t.replace("الخطط", "خطط")} في ملف الفرع` : "بانتظار ربط ملف الفرع"}
-                    body={
-                      complete === "full"
-                        ? "صفحة ولاء العملاء المقروءة من الملف تحتوي جداول «خطة العمل» فقط، ولا تحدد خططًا علاجية أو تحسينية. تظهر هنا عند إضافتها إلى الملف بحقولها: الاسم والحالة والاستحقاق والمسؤول ونسبة الإنجاز."
-                        : "تظهر خطط الفرع هنا بعد قراءة ملفه، إن كان يحتوي هذا الجدول."
-                    }
-                    action={b.fileUrl ? <OpenLink href={b.fileUrl} size="sm">فتح ملف الفرع</OpenLink> : undefined}
-                  />
-                </Panel>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {tab === "stages" &&
-          (stages.length > 0 ? (
-            <StageSection stages={stages} />
-          ) : (
-            <Panel className="mt-6">
-              <EmptyState title="تفاصيل المراحل غير متاحة لهذا الفرع" body="تظهر هنا مراحل الفرع ومساراته عند قراءة صفحة «ولاء العملاء» من ملفه." />
-            </Panel>
-          ))}
 
         {tab === "log" && <SyncLog b={b} />}
       </div>
@@ -242,17 +214,17 @@ function BranchBody({ row, summaries }: { row: BranchRow; summaries: IndicatorSu
 }
 
 /* ------------------------------------------------------------ indicator section */
-function IndicatorSection({ b, ind, s, stages }: { b: Branch; ind: IndicatorKey; s?: IndicatorSummary; stages: StageSummary[] }) {
+function IndicatorSection({ b, ind, s, stages, detail }: { b: Branch; ind: IndicatorKey; s?: IndicatorSummary; stages: StageSummary[]; detail?: IndicatorDetailDoc }) {
   const def = INDICATORS.find((x) => x.key === ind)!
-  const components = s?.components.length ? s.components : ind === "satisfaction" ? SATISFACTION_COMPONENTS : []
+  const comps = useMemo(() => branchComponents(detail, s), [detail, s])
+  const notes = useMemo(() => fileNotes(s, detail, stages), [s, detail, stages])
+  const stageComps = useMemo(() => Array.from(new Set(stages.flatMap((x) => (x.subIndicators ?? []).map((c) => c.name.trim())))), [stages])
   return (
     <section id={`sec-${ind}`} className="mt-6" aria-labelledby={`title-${ind}`}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="num text-[14px] font-bold text-sky-ink" dir="ltr">{s?.code ?? def.code}</p>
-          <h2 id={`title-${ind}`} className="text-[24px] font-bold">مؤشرات {def.short}</h2>
-          <p className="text-[16px] text-muted-foreground">{def.title} ومكوناته كما وردت في ملف الفرع.</p>
-        </div>
+      <div>
+        <p className="text-[14px] font-bold text-sky-ink"><span className="num" dir="ltr">{s?.code ?? def.code}</span></p>
+        <h2 id={`title-${ind}`} className="text-[24px] font-bold">{def.title}</h2>
+        <p className="text-[16px] text-muted-foreground">المعامل ومراحله وخطة عمله كما وردت في ملف الفرع.</p>
       </div>
 
       <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -285,7 +257,7 @@ function IndicatorSection({ b, ind, s, stages }: { b: Branch; ind: IndicatorKey;
                     النتيجة <Val v={result} className="text-[17px] font-bold text-primary" />
                   </span>
                   <span>
-                    المستهدف <Val v={target} empty="غير منقول" className="text-[17px] font-bold text-gold-ink" />
+                    المستهدف <Val v={target} empty="غير مكتوب" className="text-[17px] font-bold text-gold-ink" />
                   </span>
                 </div>
                 <Pill tone={TARGET_TONE[st]} className="mt-2">{TARGET_LABEL[st]}</Pill>
@@ -295,61 +267,180 @@ function IndicatorSection({ b, ind, s, stages }: { b: Branch; ind: IndicatorKey;
         </ul>
       </Panel>
 
-      <h3 className="mt-6 text-[20px] font-bold">{ind === "satisfaction" ? "المكونات الأربعة المعتمدة" : "مكونات المعامل في الملف"}</h3>
-      {components.length === 0 ? (
-        <Panel className="mt-3">
-          <EmptyState compact title="أسماء المكونات تظهر بعد قراءة ملف الفرع" body="تُقرأ أسماء مكونات معامل جودة التواصل من ملف الفرع نفسه، ولا تفترض المنصة أسماء إضافية." />
+      <Panel className="mt-5">
+        <PanelHeader title="مكونات المعامل" hint="بأسمائها في ملف الفرع. القيمة تظهر حيث كُتبت فقط." />
+        {comps.length === 0 ? (
+          <EmptyState compact title="لم تُقرأ مكونات المعامل" body="تظهر بعد قراءة ملف الفرع." />
+        ) : !comps.some((c) => c.cells.length) ? (
+          <div className="px-5 py-4">
+            <ul className="flex flex-wrap gap-1.5">
+              {comps.map((c) => (
+                <li key={c.name} className="rounded-full bg-secondary px-3 py-1 text-[15px] font-medium text-secondary-foreground">{c.name}</li>
+              ))}
+            </ul>
+            <p className="mt-2.5 text-[14px] text-muted-foreground">
+              {stageComps.length ? "الملف يكتب قيم المكونات في كل مرحلة، لا على مستوى الفرع. انظر «قيم المكونات في المراحل» أدناه." : "الملف لا يكتب قيمًا للمكونات على مستوى الفرع."}
+            </p>
+          </div>
+        ) : (
+          <ul className="divide-y">
+            {comps.map((c) => (
+              <li key={c.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-5 py-3">
+                <span className="text-[16px] font-bold">{c.name}</span>
+                {c.cells.length ? (
+                  <span className="flex flex-wrap gap-1.5">
+                    {c.cells.map(([label, v]) => (
+                      <span key={label} className="rounded-md bg-muted px-2 py-0.5 text-[14px] text-muted-foreground">
+                        {label} <span className="num font-bold text-foreground" dir="ltr">{v!.raw}</span>
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="text-[14px] text-muted-foreground">{stageComps.length ? "قيمه مكتوبة في المراحل" : "بلا قيمة على مستوى الفرع"}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      {stages.length === 0 ? (
+        <Panel className="mt-5">
+          <EmptyState compact title="لم تُقرأ مراحل هذا المعامل" body="تظهر المراحل وخطة العمل بعد قراءة قسم المعامل من ملف الفرع." />
         </Panel>
       ) : (
-        <ul className={cn("mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2", components.length > 4 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
-          {components.map((name) => (
-            <ComponentCard key={name} name={name} s={s} stages={stages.filter((x) => x.indicator === ind)} ind={ind} />
-          ))}
-        </ul>
+        <>
+          <StageTable ind={ind} stages={stages} unnamed={detail?.unnamed ?? 0} />
+          {stageComps.length > 0 && <ComponentStages stages={stages} names={stageComps} />}
+          <PlanSection ind={ind} stages={stages} />
+        </>
       )}
-      {ind === "communication" && stages.some((x) => x.indicator === "communication" && x.subIndicators?.length) && (
-        <ComponentStages stages={stages.filter((x) => x.indicator === "communication")} names={components} />
+
+      {detail && detail.highlights.length > 0 && (
+        <Panel className="mt-5">
+          <PanelHeader title="أبرز الملاحظات" hint="بعناوينها ونصها كما كتبها الفرع في ملفه." />
+          <ul className="grid grid-cols-1 divide-y md:grid-cols-2 md:divide-x md:divide-y-0 md:divide-x-reverse">
+            {detail.highlights.map(([title, text]) => (
+              <li key={title} className="min-w-0 px-5 py-4">
+                <h3 className="text-[16px] font-bold">{title}</h3>
+                {text.trim() ? (
+                  <p className="mt-1.5 whitespace-pre-line break-words text-[15px] leading-relaxed">{text}</p>
+                ) : (
+                  <p className="mt-1.5 text-[15px] text-muted-foreground">لم يُكتب شيء في هذه الخانة.</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
+
+      <FileNotes single groups={[{ key: ind, name: b.name, notes }]} />
     </section>
   )
 }
 
-function ComponentCard({ name, s, stages, ind }: { name: string; s?: IndicatorSummary; stages: StageSummary[]; ind: IndicatorKey }) {
-  const v = s?.componentValues?.[name]
-  const withTargets = stages.filter((x) => x.subIndicators?.find((y) => y.name.trim() === name.trim())?.annualTarget?.raw).length
-  const status = v ? targetStatus(v.result ?? null, v.target ?? null) : null
+/* ------------------------------------------------------------ stages of one indicator */
+function Cell({ v, kind }: { v: CellValue | undefined; kind: "target" | "result" }) {
+  if (!v?.raw) return <span className="text-[14px] text-muted-foreground">{kind === "result" ? "لم تُدخل" : "—"}</span>
   return (
-    <li className="rise flex h-full flex-col rounded-2xl border bg-card p-4">
-      <p className="text-[17px] font-bold leading-snug">{name}</p>
-      <dl className="mt-3 space-y-1.5 text-[15px]">
-        <div className="flex justify-between gap-2">
-          <dt className="text-muted-foreground">القيمة الحالية</dt>
-          <dd><Val v={v?.result ?? null} empty="غير مسجّلة" /></dd>
+    <span className={cn("num inline-flex rounded-md px-2 py-0.5 text-[15px] font-bold", kind === "result" ? "bg-secondary text-primary" : "bg-gold-soft text-gold-ink")} dir="ltr">
+      {v.raw}
+    </span>
+  )
+}
+
+function StageTable({ ind, stages, unnamed }: { ind: IndicatorKey; stages: StageSummary[]; unnamed: number }) {
+  const [period, setPeriod] = usePersistent<PeriodKey>("cc-period", "s1")
+  const [track, setTrack] = useState("all")
+  const [q, setQ] = useState("")
+  const tracks = useMemo(() => Array.from(new Set(stages.map((s) => s.track).filter(Boolean))) as string[], [stages])
+  const visible = stages.filter((s) => (track === "all" || s.track === track) && matches(q, stageName(s), s.owner))
+  const pShort = PERIODS.find((p) => p.key === period)!.short
+  const withResult = stages.filter((s) => hasResult(periodCells(s, period).result)).length
+  const withOwner = stages.filter((s) => s.owner).length
+
+  const columns: Column<StageSummary>[] = [
+    { key: "stage", header: "المرحلة", sort: (s) => stageName(s), render: (s) => <span className="whitespace-nowrap text-[16px] font-bold">{stageName(s)}</span> },
+    {
+      key: "owner",
+      header: "مسؤول المؤشر",
+      sort: (s) => s.owner,
+      render: (s) => (s.owner ? <span className="whitespace-nowrap">{s.owner}</span> : <Pill tone="warn">بلا مسؤول</Pill>),
+    },
+    ...(ind === "communication"
+      ? ([{ key: "students", header: "عدد الطلاب", sort: (s) => s.studentCount?.num ?? null, render: (s) => <Val v={s.studentCount ?? null} empty="—" /> }] as Column<StageSummary>[])
+      : []),
+    { key: "annual", header: "مستهدف العام", sort: (s) => s.annualTarget?.num ?? null, render: (s) => <Cell v={s.annualTarget} kind="target" /> },
+    ...(period === "year"
+      ? []
+      : ([{ key: "pt", header: `مستهدف ${pShort}`, sort: (s) => periodCells(s, period).target?.num ?? null, render: (s) => <Cell v={periodCells(s, period).target} kind="target" /> }] as Column<StageSummary>[])),
+    { key: "pr", header: period === "year" ? "أداء نهاية العام" : `نتيجة ${pShort}`, sort: (s) => periodCells(s, period).result?.num ?? null, render: (s) => <Cell v={periodCells(s, period).result} kind="result" /> },
+    {
+      key: "st",
+      header: "الحالة",
+      render: (s) => {
+        const { target, result } = periodCells(s, period)
+        const st = targetStatus(result, target)
+        return <Pill tone={TARGET_TONE[st]}>{TARGET_LABEL[st]}</Pill>
+      },
+    },
+    {
+      key: "plans",
+      header: "برامج منفّذة",
+      sort: (s) => planTotals([s])[2],
+      render: (s) => {
+        const [planned, , done] = planTotals([s])
+        return planned ? (
+          <span className="num whitespace-nowrap">
+            <span className="font-bold">{formatNumber(done)}</span> <span className="text-muted-foreground">من {formatNumber(planned)}</span>
+          </span>
+        ) : (
+          <span className="text-[14px] text-muted-foreground">لا برامج</span>
+        )
+      },
+    },
+  ]
+
+  return (
+    <Panel className="mt-5">
+      <PanelHeader
+        title="المراحل"
+        hint={
+          <>
+            <span className="num">{formatNumber(stages.length)}</span> مرحلة مسمّاة في الملف، لـ<span className="num">{formatNumber(withOwner)}</span> منها مسؤول، وأُدخلت نتيجة {periodLabel(period)} في{" "}
+            <span className="num">{formatNumber(withResult)}</span>.
+          </>
+        }
+        actions={<PeriodSwitch value={period} onChange={setPeriod} compact />}
+      />
+      {(tracks.length > 1 || stages.length > 8) && (
+        <div className="flex flex-col gap-3 border-b px-5 py-3 md:flex-row md:items-center md:justify-between">
+          {tracks.length > 1 ? (
+            <ChipGroup
+              label="المسار"
+              value={track}
+              onChange={setTrack}
+              options={[{ value: "all", label: "الكل", count: stages.length }, ...tracks.map((t) => ({ value: t, label: t, count: stages.filter((s) => s.track === t).length }))]}
+            />
+          ) : (
+            <span />
+          )}
+          {stages.length > 8 && <SearchField id={`stage-search-${ind}`} value={q} onChange={setQ} placeholder="ابحث بالمرحلة أو المسؤول" className="md:w-64" />}
         </div>
-        <div className="flex justify-between gap-2">
-          <dt className="text-muted-foreground">المستهدف</dt>
-          <dd><Val v={v?.target ?? null} empty="غير مسجّل" /></dd>
-        </div>
-        <div className="flex justify-between gap-2">
-          <dt className="text-muted-foreground">الفترة</dt>
-          <dd>{v?.period ?? "—"}</dd>
-        </div>
-        <div className="flex justify-between gap-2">
-          <dt className="text-muted-foreground">الوحدة</dt>
-          <dd>{v?.result?.unit === "%" ? "نسبة مئوية" : v?.result?.raw ? "كما في الملف" : "—"}</dd>
-        </div>
-      </dl>
-      <div className="mt-3">{status ? <Pill tone={TARGET_TONE[status]}>{TARGET_LABEL[status]}</Pill> : <Pill>لا قيمة للمقارنة</Pill>}</div>
-      <p className="mt-auto pt-3 text-[13px] leading-snug text-muted-foreground">
-        {!s
-          ? "بانتظار قراءة ملف الفرع."
-          : v
-            ? `المصدر: ${SOURCE_LABEL[s.source] ?? s.source} · ${formatDate(s.capturedAt)}`
-            : ind === "communication" && withTargets
-              ? `القيم مسجّلة على مستوى المراحل (${formatNumber(withTargets)} مرحلة لها مستهدف). انظر الجدول أدناه.`
-              : `الملف يسجّل اسم المكوّن دون قيمة على مستوى الفرع. ${SOURCE_LABEL[s.source] ?? s.source} · ${formatDate(s.capturedAt)}`}
+      )}
+      <DataTable
+        caption="مراحل الفرع وقيم المعامل لكل مرحلة"
+        rows={visible}
+        columns={columns}
+        rowKey={(s) => s.id}
+        stickyFirst
+        empty={<EmptyState compact title="لا مراحل تطابق الاختيار" body="غيّر المسار أو كلمة البحث." />}
+      />
+      <p className="border-t px-5 py-3 text-[14px] text-muted-foreground">
+        الذهبي للمستهدف والأزرق للنتيجة، كما في الملف.
+        {unnamed > 0 && <> في الملف <span className="num">{formatNumber(unnamed)}</span> {unnamed === 1 ? "قالب مرحلة" : "قوالب مراحل"} بلا اسم، وهي غير مستخدمة فلا تظهر.</>}
       </p>
-    </li>
+    </Panel>
   )
 }
 
@@ -357,13 +448,12 @@ function ComponentStages({ stages, names }: { stages: StageSummary[]; names: str
   const [name, setName] = useState(names[0] ?? "")
   const rows = stages.map((st) => ({ st, sub: st.subIndicators?.find((x) => x.name.trim() === name.trim()) }))
   const columns: Column<(typeof rows)[number]>[] = [
-    { key: "stage", header: "المرحلة", sort: (r) => r.st.stage, render: (r) => <span className="whitespace-nowrap font-bold">{r.st.stage}</span> },
-    { key: "track", header: "المسار", render: (r) => <Pill tone="brand">{r.st.track ?? "—"}</Pill> },
-    { key: "per", header: "لكل طالب", render: (r) => <Val v={r.sub?.perStudent ?? null} empty="—" /> },
+    { key: "stage", header: "المرحلة", sort: (r) => stageName(r.st), render: (r) => <span className="whitespace-nowrap font-bold">{stageName(r.st)}</span> },
+    { key: "per", header: "المستهدف / الطالب", render: (r) => <Val v={r.sub?.perStudent ?? null} empty="—" /> },
     { key: "annual", header: "مستهدف العام", sort: (r) => r.sub?.annualTarget?.num ?? null, render: (r) => <Val v={r.sub?.annualTarget ?? null} empty="—" /> },
-    { key: "s1", header: "نتيجة ف1", render: (r) => <Val v={r.sub?.s1Result ?? null} empty="—" /> },
-    { key: "s2", header: "نتيجة ف2", render: (r) => <Val v={r.sub?.s2Result ?? null} empty="—" /> },
-    { key: "ye", header: "نهاية العام", render: (r) => <Val v={r.sub?.yearEnd ?? null} empty="—" /> },
+    { key: "s1", header: "نتيجة ف1", sort: (r) => r.sub?.s1Result?.num ?? null, render: (r) => <Val v={r.sub?.s1Result ?? null} empty="—" /> },
+    { key: "s2", header: "نتيجة ف2", sort: (r) => r.sub?.s2Result?.num ?? null, render: (r) => <Val v={r.sub?.s2Result ?? null} empty="—" /> },
+    { key: "ye", header: "نهاية العام", sort: (r) => r.sub?.yearEnd?.num ?? null, render: (r) => <Val v={r.sub?.yearEnd ?? null} empty="—" /> },
   ]
   return (
     <Panel className="mt-5">
@@ -372,6 +462,82 @@ function ComponentStages({ stages, names }: { stages: StageSummary[]; names: str
         <ChipGroup label="المكوّن" value={name} onChange={setName} options={names.map((n) => ({ value: n, label: n }))} />
       </div>
       <DataTable caption={`قيم ${name} في مراحل الفرع`} rows={rows} columns={columns} rowKey={(r) => r.st.id} stickyFirst />
+    </Panel>
+  )
+}
+
+/* ------------------------------------------------------------ work plan */
+function Triple({ c }: { c: [number, number, number] | undefined }) {
+  if (!c || !c[0]) return <span className="text-[14px] text-muted-foreground">—</span>
+  return (
+    <span className="num whitespace-nowrap" aria-label={`مخططة ${c[0]}، معتمدة ${c[1]}، منفّذة ${c[2]}`}>
+      <span className="font-bold">{formatNumber(c[0])}</span>
+      <span className="mx-1 text-muted-foreground">·</span>
+      <span className="text-sky-ink">{formatNumber(c[1])}</span>
+      <span className="mx-1 text-muted-foreground">·</span>
+      <span className="font-bold text-primary">{formatNumber(c[2])}</span>
+    </span>
+  )
+}
+
+function PlanSection({ ind, stages }: { ind: IndicatorKey; stages: StageSummary[] }) {
+  const shape = useMemo(() => planShape(stages), [stages])
+  const [picked, setKind] = useState<PlanKind>("part")
+  const kind: PlanKind = shape.kinds.includes(picked) ? picked : (shape.kinds[0] ?? "prog")
+  if (!shape.kinds.length)
+    return (
+      <Panel className="mt-5">
+        <PanelHeader title="تنفيذ خطة العمل" />
+        <EmptyState compact title="لا برامج مكتوبة في خطة العمل" body="لم يُكتب اسم أي برنامج في جداول خطة العمل لمراحل هذا المعامل." />
+      </Panel>
+    )
+  const terms = shape.terms.filter((t) => stages.some((s) => s.plans?.[kind]?.[t]))
+  const withPart = kind === "part" && stages.some((s) => s.participation)
+  const columns: Column<StageSummary>[] = [
+    { key: "stage", header: "المرحلة", sort: (s) => stageName(s), render: (s) => <span className="whitespace-nowrap font-bold">{stageName(s)}</span> },
+    ...terms.map(
+      (t): Column<StageSummary> => ({
+        key: `t${t}`,
+        header: `${TERM_LABEL[t]}: مخططة · معتمدة · منفّذة`,
+        sort: (s) => s.plans?.[kind]?.[t]?.[0] ?? 0,
+        render: (s) => <Triple c={s.plans?.[kind]?.[t]} />,
+      }),
+    ),
+    ...(withPart
+      ? ([
+          { key: "pt", header: "مشاركات مستهدفة", sort: (s) => s.participation?.target?.num ?? null, render: (s) => <Val v={s.participation?.target} empty="—" /> },
+          { key: "pp", header: "مخطط لها", sort: (s) => s.participation?.planned?.num ?? null, render: (s) => <Val v={s.participation?.planned} empty="—" /> },
+          { key: "pe", header: "منفذة", sort: (s) => s.participation?.executed?.num ?? null, render: (s) => <Val v={s.participation?.executed} empty="—" /> },
+        ] as Column<StageSummary>[])
+      : []),
+  ]
+  return (
+    <Panel className="mt-5">
+      <PanelHeader title="تنفيذ خطة العمل" hint="عدّ صفوف خطة العمل في مراحل الفرع: المخططة، والمعتمد تخطيطها، والمؤشَّر عليها «تم التنفيذ»." />
+      <div className={cn("grid grid-cols-1 divide-y", shape.kinds.length > 1 && "lg:grid-cols-2 lg:divide-x lg:divide-y-0 lg:divide-x-reverse")}>
+        {shape.kinds.map((k) => {
+          const kTerms = shape.terms.filter((t) => stages.some((s) => s.plans?.[k]?.[t]))
+          return (
+            <div key={k} className="min-w-0 px-5 py-4">
+              <h3 className="text-[17px] font-bold">{planKindLabel(k, ind)}</h3>
+              <div className={cn("mt-3 grid grid-cols-1 gap-x-6 gap-y-4", kTerms.length > 1 && "sm:grid-cols-2")}>
+                {kTerms.map((t) => (
+                  <div key={t} className="min-w-0">
+                    <p className="mb-1 text-[14px] font-medium text-muted-foreground">{TERM_LABEL[t]}</p>
+                    <PlanMeter c={planTotals(stages, k, t)} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-y px-5 py-3">
+        <p className="text-[15px] font-bold">حسب المرحلة</p>
+        {shape.kinds.length > 1 && <ChipGroup label="الجدول" value={kind} onChange={setKind} options={shape.kinds.map((k) => ({ value: k, label: planKindLabel(k, ind) }))} />}
+      </div>
+      <DataTable caption={`${planKindLabel(kind, ind)} حسب المرحلة`} rows={stages} columns={columns} rowKey={(s) => s.id} stickyFirst />
+      {withPart && <p className="border-t px-5 py-3 text-[14px] text-muted-foreground">أعداد المشاركات (المستهدفة، المخطط لها، المنفذة) كما كُتبت في خانات كل مرحلة.</p>}
     </Panel>
   )
 }
@@ -473,149 +639,6 @@ function SyncLog({ b }: { b: Branch }) {
             لم تُقرأ بيانات هذا الفرع من ملفه بعد. المعروض أعلاه سجلات مشتركة لكل الفروع فقط.
           </p>
         )}
-      </Panel>
-    </section>
-  )
-}
-
-/* ------------------------------------------------------------ stages */
-const entered = (v: CellValue | undefined) => !!v?.raw
-
-function Cell({ v, kind }: { v: CellValue | undefined; kind: "target" | "result" }) {
-  if (!v?.raw) return <span className="inline-flex rounded-md border border-dashed px-2 py-0.5 text-[14px] text-muted-foreground">لم تُدخل</span>
-  return (
-    <span className={cn("num inline-flex rounded-md px-2 py-0.5 text-[15px] font-bold", kind === "result" ? "bg-secondary text-primary" : "bg-gold-soft text-gold-ink")} dir="ltr">
-      {v.raw}
-    </span>
-  )
-}
-
-function StageSection({ stages }: { stages: StageSummary[] }) {
-  const [ind, setInd] = useState<IndicatorKey>("satisfaction")
-  const [track, setTrack] = useState("all")
-  const [q, setQ] = useState("")
-  const tracks = useMemo(() => Array.from(new Set(stages.map((s) => s.track).filter(Boolean))) as string[], [stages])
-  const indStages = stages.filter((s) => s.indicator === ind)
-  const visible = indStages.filter((s) => (track === "all" || s.track === track) && matches(q, s.stage, s.owner))
-  const byTrack = (track === "all" ? tracks : [track]).map((t) => ({ t, list: indStages.filter((s) => s.track === t) }))
-  const sub = (s: StageSummary, word: string) => s.subIndicators?.find((x) => x.name.includes(word))
-
-  const columns: Column<StageSummary>[] = [
-    { key: "stage", header: "المرحلة", sort: (s) => s.stage, render: (s) => <span className="whitespace-nowrap text-[16px] font-bold">{s.stage ?? "—"}</span> },
-    { key: "track", header: "المسار", sort: (s) => s.track, render: (s) => <Pill tone="brand">{s.track ?? "—"}</Pill> },
-    {
-      key: "owner",
-      header: "مسؤول المؤشر",
-      sort: (s) => s.owner,
-      render: (s) => (s.owner ? <span className="whitespace-nowrap">{s.owner}</span> : <span className="text-[14px] text-muted-foreground">غير مسجّل</span>),
-    },
-    ...(ind === "communication"
-      ? ([{ key: "students", header: "عدد الطلاب", sort: (s) => s.studentCount?.num ?? null, render: (s) => <Val v={s.studentCount ?? null} empty="—" /> }] as Column<StageSummary>[])
-      : []),
-    { key: "annual", header: "مستهدف العام", sort: (s) => s.annualTarget?.num ?? null, render: (s) => <Cell v={s.annualTarget} kind="target" /> },
-    { key: "s1t", header: "مستهدف ف1", sort: (s) => s.s1Target?.num ?? null, render: (s) => <Cell v={s.s1Target} kind="target" /> },
-    { key: "s1r", header: "نتيجة ف1", sort: (s) => s.s1Result?.num ?? null, render: (s) => <Cell v={s.s1Result} kind="result" /> },
-    { key: "s2t", header: "مستهدف ف2", sort: (s) => s.s2Target?.num ?? null, render: (s) => <Cell v={s.s2Target} kind="target" /> },
-    { key: "s2r", header: "نتيجة ف2", sort: (s) => s.s2Result?.num ?? null, render: (s) => <Cell v={s.s2Result} kind="result" /> },
-    { key: "st", header: "حالة ف1", render: (s) => <Pill tone={TARGET_TONE[targetStatus(s.s1Result, s.s1Target)]}>{TARGET_LABEL[targetStatus(s.s1Result, s.s1Target)]}</Pill> },
-  ]
-
-  return (
-    <section className="mt-6" aria-labelledby="stages-title">
-      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h2 id="stages-title" className="text-[24px] font-bold">المراحل والمسارات</h2>
-          <p className="text-[16px] text-muted-foreground">قيم {INDICATORS.find((i) => i.key === ind)!.title} في كل مرحلة كما وردت في ملف الفرع.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <IndicatorSwitch value={ind} onChange={setInd} />
-          <SearchField id="stage-search" value={q} onChange={setQ} placeholder="ابحث بالمرحلة أو المسؤول" className="md:w-72" />
-        </div>
-      </div>
-      <div className="mb-5">
-        <ChipGroup
-          label="المسار"
-          value={track}
-          onChange={setTrack}
-          options={[{ value: "all", label: "الكل", count: indStages.length }, ...tracks.map((t) => ({ value: t, label: t, count: indStages.filter((s) => s.track === t).length }))]}
-        />
-      </div>
-
-      <div className={cn("grid grid-cols-1 items-start gap-5", ind === "communication" ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
-        <Panel className="rise">
-          <PanelHeader title="إدخال نتائج الفصل الأول" hint="عدد المراحل التي أُدخلت نتيجتها في كل مسار." />
-          <div className="space-y-4 px-5 py-5">
-            <Legend items={[{ label: "أُدخلت", className: "bg-primary" }, { label: "لم تُدخل", className: "bg-muted-foreground/30" }]} />
-            <StackedBars
-              unit="مراحل"
-              rows={byTrack.map(({ t, list }) => ({
-                id: t,
-                label: t,
-                segments: [
-                  { key: "in", label: "أُدخلت", value: list.filter((s) => entered(s.s1Result)).length, className: "bg-primary" },
-                  { key: "out", label: "لم تُدخل", value: list.filter((s) => !entered(s.s1Result)).length, className: "bg-muted-foreground/30" },
-                ],
-              }))}
-            />
-          </div>
-        </Panel>
-        <Panel className="rise">
-          <PanelHeader title="تعيين مسؤول المؤشر" hint="المراحل التي سُجّل لها مسؤول في الملف." />
-          <div className="space-y-4 px-5 py-5">
-            <Legend items={[{ label: "مسؤول مسجّل", className: "bg-sky" }, { label: "بلا مسؤول", className: "bg-gold" }]} />
-            <StackedBars
-              unit="مراحل"
-              rows={byTrack.map(({ t, list }) => ({
-                id: t,
-                label: t,
-                segments: [
-                  { key: "own", label: "مسؤول مسجّل", value: list.filter((s) => s.owner).length, className: "bg-sky" },
-                  { key: "none", label: "بلا مسؤول", value: list.filter((s) => !s.owner).length, className: "bg-gold" },
-                ],
-              }))}
-            />
-          </div>
-        </Panel>
-        {ind === "communication" && (
-          <Panel className="rise">
-            <PanelHeader title="الطلاب والمستهدفات" hint="لكل مرحلة: عدد الطلاب، والمشاركات والاتصالات المستهدفة." />
-            <div className="max-h-[520px] space-y-4 overflow-y-auto px-5 py-5">
-              <Legend items={[{ label: "الطلاب", className: "bg-primary" }, { label: "مشاركات", className: "bg-sky" }, { label: "اتصالات", className: "bg-gold" }]} />
-              <GroupBars
-                metrics={[
-                  { key: "students", label: "عدد الطلاب", className: "bg-primary" },
-                  { key: "part", label: "مشاركات مستهدفة", className: "bg-sky" },
-                  { key: "calls", label: "اتصالات مستهدفة", className: "bg-gold" },
-                ]}
-                rows={visible
-                  .filter((s) => (s.studentCount?.num ?? 0) > 0)
-                  .map((s) => ({
-                    id: s.id,
-                    label: s.stage ?? "",
-                    values: {
-                      students: { num: s.studentCount?.num ?? null, raw: s.studentCount?.raw ?? null },
-                      part: { num: sub(s, "مشاركة")?.annualTarget?.num ?? null, raw: sub(s, "مشاركة")?.annualTarget?.raw ?? null },
-                      calls: { num: sub(s, "الاتصالات")?.annualTarget?.num ?? null, raw: sub(s, "الاتصالات")?.annualTarget?.raw ?? null },
-                    },
-                  }))}
-              />
-            </div>
-          </Panel>
-        )}
-      </div>
-
-      <Panel className="mt-5">
-        <DataTable
-          caption="مراحل الفرع وقيم المعامل لكل مرحلة"
-          rows={visible}
-          columns={columns}
-          rowKey={(s) => s.id}
-          stickyFirst
-          empty={<EmptyState compact title="لا مراحل تطابق الاختيار" body="غيّر المسار أو كلمة البحث." />}
-        />
-        <p className="border-t px-5 py-3 text-[14px] text-muted-foreground">
-          عرض {formatNumber(visible.length)} من {formatNumber(indStages.length)} مرحلة. الذهبي للمستهدف والأزرق للنتيجة، والمنصة لا تحسب أي قيمة.
-        </p>
       </Panel>
     </section>
   )
