@@ -40,9 +40,10 @@ create or replace function public.public_collection(c text) returns boolean
   as $$ select c in ('files', 'settings', 'socialAccounts', 'socialReadings', 'events') $$;
 
 -- مجموعات لمدير المنصة وحده (owner): لا يقرؤها ولا يكتبها غيره من الأعضاء، ولو كان محررًا
+-- rivalCompanies: تبويب «الشركات المنافسة» (قرار مدير المنصة)، وليست في screen_collection عمدًا فلا يقرؤها حساب الشاشة
 create or replace function public.owner_collection(c text) returns boolean
   language sql immutable set search_path = public
-  as $$ select c in ('studentCounts') $$;
+  as $$ select c in ('studentCounts', 'rivalCompanies') $$;
 
 -- مجموعات لفريق الإدارة ومدير المنصة فقط (editor, owner): لا يقرؤها مسؤول التواصل (viewer)، والشاشة لا تقرأ منها إلا ما في screen_collection.
 -- pbxBranchReports وpbxDirectory: تبويب «الفروع» في السنترال، فيه أسماء موظفي الفروع وأداء تحويلاتهم (قرار مدير المنصة)

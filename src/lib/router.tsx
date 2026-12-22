@@ -23,6 +23,8 @@ export type Route =
   /** «أخبار الموقع» (editors and the owner) */
   | { page: "news" }
   | { page: "display" }
+  /** «الشركات المنافسة» (the owner) */
+  | { page: "companies" }
   | { page: "contacts" }
   /** view: undefined | "admin" | "c-<campus id>" | "q-<search text>" */
   | { page: "transport"; view?: string }
@@ -30,10 +32,10 @@ export type Route =
   /** «رحلة العميل»; id = a point on the map */
   | { page: "journey"; id?: string }
 
-const TOKENS = ["overview", "indicators", "reports", "library", "sources", "builder", "alerts", "social", "remedial", "calendar", "competitors", "members", "complaints", "pbx", "pbx-branches", "contacts", "students", "display", "whatsapp", "news"] as const
+const TOKENS = ["overview", "indicators", "reports", "library", "sources", "builder", "alerts", "social", "remedial", "calendar", "competitors", "members", "complaints", "pbx", "pbx-branches", "contacts", "students", "display", "whatsapp", "news", "companies"] as const
 
 /** Pages behind the password (the «المؤشرات» tab and everything under it). */
-export const LOCKED_PAGES: Route["page"][] = ["indicators", "reports", "branch", "remedial", "complaints", "pbx", "pbx-branches", "news", "students", "display", "builder", "alerts", "sources", "competitors"]
+export const LOCKED_PAGES: Route["page"][] = ["indicators", "reports", "branch", "remedial", "complaints", "pbx", "pbx-branches", "news", "students", "display", "builder", "alerts", "sources", "competitors", "companies"]
 
 /** Only bare tokens survive in the artifact's address, so each page has one. */
 export function routeToken(r: Route): string {

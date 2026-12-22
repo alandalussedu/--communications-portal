@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react"
-import { GraduationCap, Newspaper, MonitorPlay, PhoneCall, MessageSquareWarning, ClipboardList, Database, Binoculars, Eye, EyeOff, FileBarChart2, KeyRound, LayoutDashboard, Loader2, Lock, ShieldCheck } from "lucide-react"
+import { Building2, GraduationCap, Newspaper, MonitorPlay, PhoneCall, MessageSquareWarning, ClipboardList, Database, Binoculars, Eye, EyeOff, FileBarChart2, KeyRound, LayoutDashboard, Loader2, Lock, ShieldCheck } from "lucide-react"
 import { useStore } from "@/data/store"
 import { useRouter, type Route } from "@/lib/router"
 import { passwordIssues } from "@/lib/vault"
@@ -17,6 +17,8 @@ const SUB: { page: Route["page"]; label: string; icon: typeof Lock; also?: Route
   // editors and the owner only (قرار مدير المنصة); the database guards it too (editor_collection)
   { page: "news", label: "أخبار الموقع", icon: Newspaper, ownerOnly: true, editors: true },
   { page: "competitors", label: "دراسة المنافسين", icon: Binoculars },
+  // the owner only (قرار مدير المنصة); the database guards it too (owner_collection)
+  { page: "companies", label: "الشركات المنافسة", icon: Building2, ownerOnly: true },
   { page: "students", label: "أعداد الطلاب", icon: GraduationCap, ownerOnly: true },
   // editors too (قرار مدير المنصة); «أعداد الطلاب» inside it stays the owner's
   { page: "display", label: "شاشة العرض", icon: MonitorPlay, ownerOnly: true, editors: true },

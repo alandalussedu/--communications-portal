@@ -34,6 +34,8 @@ const VIEWS = [
   { n: 7, title: "السنترال · المسؤولون", hint: "كل مسؤول تواصل على تحويلته" },
   { n: 8, title: "الخطط العلاجية", hint: "تنفيذ خطط الفروع وأسبابها" },
   { n: 9, title: "المنافسون", hint: "الرسوم والقرب والقوة والضعف" },
+  // the owner only, like the students view (the database gives rivalCompanies to nobody else)
+  { n: 10, title: "الشركات المنافسة", hint: "نمو الأندلس وترتيبها" },
 ]
 const COUNT = VIEWS.length
 const VIEW_KEY = "andalus-display-view"
@@ -192,7 +194,7 @@ export function DisplayPage() {
           </span>
         }
         title="شاشة العرض"
-        description="تسعة عروض مختصرة للشاشة الكبيرة، بالوضع الليلي أو النهاري. اختر العرض بنفسك، ولا ينتقل وحده."
+        description="عشرة عروض مختصرة للشاشة الكبيرة، بالوضع الليلي أو النهاري. اختر العرض بنفسك، ولا ينتقل وحده."
         actions={
           <>
             <button
@@ -216,7 +218,7 @@ export function DisplayPage() {
         }
       />
       <div className="flex flex-col">
-      <div role="radiogroup" aria-label="العرض" className="order-3 mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:order-1 md:mb-4 md:mt-0 md:grid-cols-3 md:gap-3">
+      <div role="radiogroup" aria-label="العرض" className="order-3 mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:order-1 md:mb-4 md:mt-0 md:gap-3 lg:grid-cols-5">
         {VIEWS.map((v) => {
           const on = v.n === view
           return (
@@ -227,14 +229,14 @@ export function DisplayPage() {
               aria-checked={on}
               onClick={() => pick(v.n)}
               className={cn(
-                "flex min-w-0 items-center gap-3 rounded-2xl border bg-card px-4 py-3.5 text-start transition-colors hover:bg-accent",
+                "flex min-w-0 items-center gap-3 rounded-2xl border bg-card px-4 py-3.5 text-start lg:gap-2.5 lg:px-3 transition-colors hover:bg-accent",
                 on && "border-gold bg-gold-soft ring-2 ring-gold/35 hover:bg-gold-soft",
               )}
             >
-              <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[16px] font-bold", on ? "bg-gold text-[#12122a]" : "bg-muted")}>{v.n}</span>
+              <span className={cn("grid h-9 w-9 shrink-0 lg:h-8 lg:w-8 place-items-center rounded-[10px] text-[16px] font-bold", on ? "bg-gold text-[#12122a]" : "bg-muted")}>{v.n}</span>
               <span className="min-w-0">
                 <span className="block truncate text-[16px] font-bold">{v.title}</span>
-                <span className="block truncate text-[12.5px] text-muted-foreground">{v.hint}</span>
+                <span className="block truncate text-[12.5px] leading-snug text-muted-foreground lg:whitespace-normal">{v.hint}</span>
               </span>
             </button>
           )
@@ -285,7 +287,7 @@ export function DisplayPage() {
       </button>
       <p className="order-3 mt-3 hidden flex-wrap justify-between gap-2 text-[13.5px] text-muted-foreground md:flex">
         <span>
-          بلوحة المفاتيح: <kbd className="rounded border bg-card px-1.5 font-bold">1</kbd>–<kbd className="rounded border bg-card px-1.5 font-bold">{COUNT}</kbd> أو الأسهم · <kbd className="rounded border bg-card px-1.5 font-bold">F</kbd> ملء الشاشة · <kbd className="rounded border bg-card px-1.5 font-bold">0</kbd> الوضع النهاري أو الليلي
+          بلوحة المفاتيح: <kbd className="rounded border bg-card px-1.5 font-bold">1</kbd>–<kbd className="rounded border bg-card px-1.5 font-bold">9</kbd> أو الأسهم · <kbd className="rounded border bg-card px-1.5 font-bold">F</kbd> ملء الشاشة · <kbd className="rounded border bg-card px-1.5 font-bold">0</kbd> الوضع النهاري أو الليلي
         </span>
         <span>على التلفزيون: افتح الرابط وادخل بحساب «شاشة عرض» من صفحة الأعضاء، والتحكم بأرقام الريموت أو أسهمه.</span>
       </p>

@@ -1,7 +1,7 @@
 /*
  * شاشة العرض (للتلفزيون في غرفة المدير ولتبويب «شاشة العرض» في المنصة).
- * تسعة عروض يختارها المشاهد يدويًا: أعداد الطلاب والانسحاب، رضا العملاء وجودة التواصل، المسؤولية المجتمعية،
- * التواصل الاجتماعي حسب المدارس، قنوات الواتساب، السنترال للفروع، السنترال لمسؤولي التواصل، الخطط العلاجية، المنافسون.
+ * عشرة عروض يختارها المشاهد يدويًا: أعداد الطلاب والانسحاب، رضا العملاء وجودة التواصل، المسؤولية المجتمعية،
+ * التواصل الاجتماعي حسب المدارس، قنوات الواتساب، السنترال للفروع، السنترال لمسؤولي التواصل، الخطط العلاجية، المنافسون، الشركات المنافسة (لمدير المنصة وحده).
  * صفحة مستقلة عن تطبيق المنصة، مكتوبة بـ JavaScript قديم (ES2017، بلا ?. ولا ??)
  * لأن متصفحات التلفزيونات الذكية متأخرة عن المتصفحات الحديثة. افحص أي تعديل بمحلل ES2017.
  *
@@ -10,6 +10,7 @@
  * (window.parent.__andalusScreen.token) ولا تجدّده أبدًا حتى لا تُخرج المدير من المنصة.
  * قاعدة البيانات لا تعطي حساب الشاشة إلا studentCounts وcsrPlans وindicators وpbxBranchReports وpbxOfficers
  * وpbxReports وremedialStages وremedialRows وremedialSync وcompetitors وcompetitorsMeta والمجموعات العامة (screen_collection)،
+ * وrivalCompanies ليست منها: عرض «الشركات المنافسة» يظهر بحساب مدير المنصة وحده (قراره)،
  * والمسؤولية المجتمعية أرقامًا مجمّعة فقط من الدالة screen_csr (لا المبادرات ولا الشراكات نفسها).
  * الوضع الليلي أو النهاري يختاره المشاهد (من القائمة أو بالرقم 0) ويُحفظ في المتصفح؛ داخل المنصة يتبادله مع زر التبويب.
  * الرابط والمفتاح العام (publishable) عامّان بطبيعتهما كما في src/config.ts.
@@ -24,9 +25,9 @@
   var THEME_STORE = 'andalus-screen-theme' // 'light' أو 'dark'؛ الافتراضي الليلي كما كانت الشاشة
   var LEVELS = { wdGood: 0.08, wdFollow: 0.12, ocHigh: 0.85, ocGood: 0.7 } // اعتمدها مدير المنصة
   var EMBED = /[?&]embed=1/.test(location.search)
-  var VIEWS = [[1, 'الطلاب والانسحاب'], [2, 'رضا العملاء'], [3, 'المسؤولية المجتمعية'], [4, 'التواصل الاجتماعي'], [5, 'قنوات الواتساب'], [6, 'السنترال · الفروع'], [7, 'السنترال · المسؤولون'], [8, 'الخطط العلاجية'], [9, 'المنافسون']]
-  var TITLES = ['أعداد الطلاب والانسحاب', 'رضا العملاء وجودة التواصل', 'المسؤولية المجتمعية', 'التواصل الاجتماعي', 'قنوات الواتساب', 'السنترال · استجابة الفروع', 'السنترال · مسؤولو التواصل', 'الخطط العلاجية', 'دراسة المنافسين']
-  var HINTS = ['الإشغال والانسحاب والمستهدف', 'وجودة التواصل لكل فرع', 'نظرة عامة وخطط الفروع', 'حسب المدارس والشركة', 'المشتركون ونسبتهم إلى الطلاب', 'استجابة كل تحويلات الفروع', 'كل مسؤول على تحويلته', 'تنفيذ خطط الفروع وأسبابها', 'الرسوم والقرب والقوة والضعف']
+  var VIEWS = [[1, 'الطلاب والانسحاب'], [2, 'رضا العملاء'], [3, 'المسؤولية المجتمعية'], [4, 'التواصل الاجتماعي'], [5, 'قنوات الواتساب'], [6, 'السنترال · الفروع'], [7, 'السنترال · المسؤولون'], [8, 'الخطط العلاجية'], [9, 'المنافسون'], [10, 'الشركات المنافسة']]
+  var TITLES = ['أعداد الطلاب والانسحاب', 'رضا العملاء وجودة التواصل', 'المسؤولية المجتمعية', 'التواصل الاجتماعي', 'قنوات الواتساب', 'السنترال · استجابة الفروع', 'السنترال · مسؤولو التواصل', 'الخطط العلاجية', 'دراسة المنافسين', 'الشركات المنافسة']
+  var HINTS = ['الإشغال والانسحاب والمستهدف', 'وجودة التواصل لكل فرع', 'نظرة عامة وخطط الفروع', 'حسب المدارس والشركة', 'المشتركون ونسبتهم إلى الطلاب', 'استجابة كل تحويلات الفروع', 'كل مسؤول على تحويلته', 'تنفيذ خطط الفروع وأسبابها', 'الرسوم والقرب والقوة والضعف', 'نمو الأندلس وترتيبها بينها']
   var N = VIEWS.length
   var BRANCH = { zahra: 'الزهراء', rawdah: 'الروضة', 'shatee-intl': 'الشاطئ العالمية', 'shatee-gifted': 'الشاطئ للموهوبين', hamdaniya: 'الحمدانية', faiha: 'الفيحاء', abhur: 'أبحر', manar: 'المنار', makkah: 'مكة', taif: 'الطائف', najran: 'نجران', jouf: 'الجوف', abha: 'أبها', khamis: 'خميس مشيط', riyadh: 'الرياض' }
   var PLATFORM = { youtube: 'يوتيوب', instagram: 'إنستغرام', tiktok: 'تيك توك', snapchat: 'سناب شات', facebook: 'فيسبوك', whatsapp: 'واتساب', linkedin: 'لينكدإن', x: 'إكس', telegram: 'تيليجرام' }
@@ -35,7 +36,7 @@
   var app = document.getElementById('app')
   var stage = document.getElementById('stage')
   var session = null
-  var EMPTY_DATA = function () { return { counts: null, targets: [], plans: [], indicators: [], accounts: [], readings: [], pbxReports: [], pbxOfficers: [], officerReports: [], remStages: [], remRows: [], remSync: null, competitors: [], competitorsMeta: null, csr: null } }
+  var EMPTY_DATA = function () { return { counts: null, targets: [], plans: [], indicators: [], accounts: [], readings: [], pbxReports: [], pbxOfficers: [], officerReports: [], remStages: [], remRows: [], remSync: null, competitors: [], competitorsMeta: null, csr: null, companies: [] } }
   var data = EMPTY_DATA()
   var view = 1
   var online = true
@@ -45,7 +46,7 @@
   var myRole = null
 
   try { var saved = parseInt(localStorage.getItem(VIEW_STORE), 10); if (saved >= 1 && saved <= N) view = saved } catch (e) { /* no storage */ }
-  var qv = /[?&]view=(\d)/.exec(location.search)
+  var qv = /[?&]view=(\d+)/.exec(location.search)
   if (qv && +qv[1] >= 1 && +qv[1] <= N) view = +qv[1]
 
   /* ------------------------------------------------------------ day and night: every colour is a token in screen.css, html.light swaps them */
@@ -225,6 +226,7 @@
       api('/rest/v1/docs?collection=eq.competitorsMeta&select=id,region:data->>region,readAt:data->>readAt,title:data->>title'),
       // المسؤولية المجتمعية: أرقام مجمّعة فقط (الدالة screen_csr)؛ إن تعذّرت يبقى عرض الخطط
       api('/rest/v1/rpc/screen_csr', { method: 'POST', body: { p_year: CSR_YEAR } }).catch(function () { return null }),
+      api('/rest/v1/docs?collection=eq.rivalCompanies&select=id,data&order=id.desc&limit=2'),
     ])
     var rows = function (r) { return (r || []).map(function (x) { var d = x.data || {}; d.id = x.id; return d }) }
     var counts = rows(res[0]).filter(function (d) { return d.date && d.branches && d.total })
@@ -238,7 +240,8 @@
     var next = { counts: counts[0] || null, targets: targets, plans: rows(res[1]), indicators: rows(res[4]), accounts: rows(res[2]).filter(function (a) { return a.active !== false }), readings: rows(res[3]), pbxReports: reports.slice(0, 2), pbxOfficers: rows(res[6]), officerReports: oreps.slice(0, 2),
       remStages: res[8] || [], remRows: res[9] || [], remSync: (res[10] || []).filter(function (d) { return d.id === 'status' })[0] || null,
       competitors: (res[11] || []).filter(function (c) { return c.name }).map(function (c) { c.accredTags = c.accredTags || []; c.strengthThemes = c.strengthThemes || []; c.weaknessThemes = c.weaknessThemes || []; return c }),
-      competitorsMeta: (res[12] || [])[0] || null, csr: res[13] && res[13].branches ? res[13] : null }
+      competitorsMeta: (res[12] || [])[0] || null, csr: res[13] && res[13].branches ? res[13] : null,
+      companies: rows(res[14]).filter(function (d) { return d.month && d.rows }).sort(byMonth) }
     online = true
     lastOk = new Date()
     var changed = JSON.stringify(next) !== JSON.stringify(data)
@@ -276,6 +279,10 @@
     if (view === 9) {
       var cm = data.competitorsMeta
       return 'منافسو مدارس الأندلس في ' + esc((cm && cm.region) || 'جدة') + ' · من ملف «' + esc((cm && cm.title) || 'دراسة المنافسين') + '»' + (cm && cm.readAt ? ' · آخر قراءة <b>' + esc(fmtDate(cm.readAt)) + '</b>' : '')
+    }
+    if (view === 10) {
+      var cs = data.companies[0]
+      return cs ? 'الأندلس بين ' + cs.rows.length + ' شركات تعليمية · ورقة <b>' + esc(cs.sheet) + '</b>' : 'من ملف الشركات التعليمية'
     }
     var m = latestMonth()
     if (view === 4) return 'حسابات المدارس والشركة' + (m ? ' · <b>' + esc(fmtMonth(m)) + '</b>' : '')
@@ -1014,14 +1021,83 @@
       '<div class="card sw"><div class="half"><h2>نقاط القوة المتكررة</h2>' + themes(s.strengths, 'ok') + '</div><div class="half"><h2>نقاط الضعف المتكررة</h2>' + themes(s.weaknesses, 'bad') + '</div></div></div></section>'
   }
 
+  /* ------------------------------------------------------------ 10 · الشركات المنافسة (القواعد نفسها في src/data/companies.ts: عدّلهما معًا) */
+  // لمدير المنصة وحده: القاعدة لا تعطي rivalCompanies لغيره. القيم كما كُتبت في الملف، والمحسوب الترتيب والفرق بين ورقتين فقط
+  function coList(s) {
+    return s.rows.map(function (r) { return { name: r.n, s: r.n.replace(/^شركة\s+/, '').replace(/^مدارس\s+/, '').replace(/\s+التعليمية$/, '').trim() || r.n, us: r.n.indexOf('الأندلس') >= 0, c: r.c || {} } })
+  }
+  function coNum(raw) {
+    if (!raw) return null
+    var t = String(raw).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660) }).replace(/٫/g, '.').replace(/[٬,\s]/g, '').replace(/−/g, '-')
+    var m = /^(-?\d+(?:\.\d+)?)%?$/.exec(t)
+    return m ? +m[1] : null
+  }
+  function coTxt(raw) { return L(esc(String(raw).replace(/٬/g, ','))) }
+  function coRank(list, key) {
+    var rows = list.map(function (c) { return { s: c.s, name: c.name, us: c.us, raw: c.c[key], v: coNum(c.c[key]) } }).filter(function (r) { return r.v !== null })
+    rows.forEach(function (r) { r.rank = rows.filter(function (o) { return o.v > r.v }).length + 1 })
+    return rows.sort(function (a, b) { return b.v - a.v || (b.us ? 1 : 0) - (a.us ? 1 : 0) || a.s.localeCompare(b.s, 'ar') })
+  }
+  var ORD = ['', 'الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر']
+  function ordinal(n) { return ORD[n] || 'رقم ' + n }
+  function view10() {
+    if (!data.companies.length && myRole !== 'owner') return empty('الشركات المنافسة لمدير المنصة فقط', 'هذا العرض يظهر بحساب مدير المنصة وحده، وبقية العروض متاحة لك.')
+    if (!data.companies.length) return empty('لم يُقرأ ملف الشركات بعد', 'تظهر المقارنة هنا بعد أول قراءة للملف.')
+    var now = data.companies[0], before = data.companies[1] || null
+    var list = coList(now), prev = before ? coList(before) : []
+    function was(c) { return prev.filter(function (p) { return p.name === c.name })[0] || null }
+    var gr = coRank(list, 'growth').slice(0, 10), nG = coRank(list, 'growth').length, me = list.filter(function (c) { return c.us })[0] || null
+    var meG = gr.filter(function (r) { return r.us })[0] || null
+    var card = function (label, key) {
+      var rows = coRank(list, key), u = rows.filter(function (r) { return r.us })[0]
+      return '<div class="k"><span>' + label + '</span>' + (u ? '<b>' + coTxt(u.raw) + '</b><small>' + ordinal(u.rank) + ' من ' + rows.length + '</small>' : '<b class="soft">—</b><small>غير متوفر</small>') + '</div>'
+    }
+    var pg = me && was(me) && was(me).c.growth
+    var kpis = '<section class="kpis"><div class="k hero"><span>نمو الأندلس</span>' +
+      (meG ? '<b class="gold10">' + coTxt(meG.raw) + '</b><small><span>' + (meG.rank === 1 ? 'الأعلى بين ' + nG + ' شركات' : ordinal(meG.rank) + ' من ' + nG) + (pg ? ' · ' + esc(before.sheet) + ': ' + coTxt(pg) : '') + '</span></small>' : '<b class="soft">—</b><small>غير مكتوب في الورقة</small>') + '</div>' +
+      card('الطلاب', 'students') + card('متوسط الطلاب في الفرع', 'perBranch') + card('الفروع', 'branches') + card('المدن', 'cities') + '</section>'
+    // النمو: كل الشركات من نقطة واحدة على اليمين، وكل خط ينتهي عند نموها (والأسماء تتباعد إن تقاربت القيم)
+    var fan = '<p class="none soft">لم يُسجَّل نمو أي شركة</p>'
+    if (gr.length) {
+      var W = 1010, H = 560, X0 = 975, X1 = 330, top = 38, bot = H - 34
+      var hi = Math.max(0, gr[0].v), lo = Math.min(0, gr[gr.length - 1].v), sp = hi - lo || 1
+      var y = function (v) { return top + (hi - v) / sp * (bot - top) }
+      var at = gr.map(function (r) { return y(r.v) }), i
+      for (i = 1; i < at.length; i++) at[i] = Math.max(at[i], at[i - 1] + 50)
+      if (at[at.length - 1] > bot) { at[at.length - 1] = bot; for (i = at.length - 2; i >= 0; i--) at[i] = Math.min(at[i], at[i + 1] - 50) }
+      var y0 = y(0), lines = '', names = ''
+      gr.forEach(function (r, k) {
+        var cls = r.us ? 'us' : r.v < 0 ? 'neg10' : 'ot'
+        var p = '<path class="fl10 ' + cls + '" d="M' + X0 + ' ' + y0.toFixed(1) + ' C' + (X0 - 250) + ' ' + y0.toFixed(1) + ' ' + (X1 + 250) + ' ' + at[k].toFixed(1) + ' ' + X1 + ' ' + at[k].toFixed(1) + '"/>'
+        lines = r.us ? lines + p : p + lines
+        names += '<div class="fn10 ' + cls + '" style="top:' + (at[k] / H * 100).toFixed(2) + '%"><span>' + esc(r.s) + '</span><b>' + coTxt(r.raw) + '</b></div>'
+      })
+      fan = '<div class="fan10"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><line class="gl" x1="' + X1 + '" x2="' + X0 + '" y1="' + y0.toFixed(1) + '" y2="' + y0.toFixed(1) + '" stroke-dasharray="6 8"/>' + lines + '<circle class="fd10" cx="' + X0 + '" cy="' + y0.toFixed(1) + '" r="11"/></svg>' + names + '</div>'
+    }
+    var noG = list.filter(function (c) { return coNum(c.c.growth) === null }).map(function (c) { return c.s })
+    // الطلاب: ما أضافته كل شركة بين الورقتين، ثم الترتيب بعدد الطلاب
+    var ch = list.map(function (c) { var p = was(c), a = p ? coNum(p.c.students) : null, b = coNum(c.c.students); return a === null || b === null ? null : { s: c.s, us: c.us, from: a, to: b, d: b - a } }).filter(Boolean)
+      .sort(function (a, b) { return b.d - a.d || (b.us ? 1 : 0) - (a.us ? 1 : 0) }).slice(0, 8)
+    var mx = Math.max.apply(null, [1].concat(ch.map(function (r) { return Math.abs(r.d) })))
+    var added = ch.length ? '<div class="card"><h2>طلاب أضافتهم كل شركة <span>من ' + esc(before.sheet) + ' إلى ' + esc(now.sheet) + '</span></h2><div class="bars">' + ch.map(function (r) {
+      return '<div class="co10' + (r.us ? ' us' : '') + '"><span class="n">' + esc(r.s) + '</span><span class="tr"><i class="' + (r.us ? 'gold' : r.d < 0 ? 'bad' : 'oth10') + '" style="width:' + (Math.abs(r.d) / mx * 100).toFixed(1) + '%"></i></span><b class="' + (r.d < 0 ? 'neg' : '') + '">' + (r.d === 0 ? '0' : L((r.d > 0 ? '+' : '−') + num(Math.abs(r.d)))) + '</b></div>'
+    }).join('') + '</div></div>' : ''
+    var st = coRank(list, 'students').slice(0, 8), ms = st.length ? st[0].v || 1 : 1
+    var size = '<div class="card"><h2>عدد الطلاب <span>كما كُتب في الملف</span></h2><div class="bars">' + st.map(function (r) {
+      return '<div class="co10' + (r.us ? ' us' : '') + '"><span class="n">' + esc(r.s) + '</span><span class="tr"><i class="' + (r.us ? 'gold' : 'oth10') + '" style="width:' + (r.v / ms * 100).toFixed(1) + '%"></i></span><b>' + coTxt(r.raw) + '</b></div>'
+    }).join('') + '</div></div>'
+    return header() + kpis + '<section class="body b10"><div class="card big"><h2>النمو <span>كل الشركات من نقطة واحدة، وكل خط ينتهي عند نموها المكتوب في الملف</span></h2>' + fan +
+      (noG.length ? '<p class="note one">لم يُسجَّل نمو: ' + esc(noG.join('، ')) + '</p>' : '') + '</div><div class="col">' + added + size + '</div></section>'
+  }
+
   /* ------------------------------------------------------------ render and control */
   function footer() {
     var st = online ? 'آخر تحديث ' + timeFmt.format(lastOk || new Date()) : 'غير متصل · آخر تحديث ' + (lastOk ? timeFmt.format(lastOk) : '—')
-    return '<div class="hint"><span>' + (EMBED ? 'اختر العرض من القائمة أو بالأرقام ' : 'اختر العرض: <kbd>OK</kbd> يفتح القائمة، أو الأرقام ') + '<kbd>1</kbd>–<kbd>' + N + '</kbd> أو الأسهم <kbd>→</kbd><kbd>←</kbd> · <kbd>0</kbd> ' + (theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري') + '</span>' +
+    return '<div class="hint"><span>' + (EMBED ? 'اختر العرض من القائمة أو بالأرقام ' : 'اختر العرض: <kbd>OK</kbd> يفتح القائمة، أو الأرقام ') + '<kbd>1</kbd>–<kbd>9</kbd> أو الأسهم <kbd>→</kbd><kbd>←</kbd> · <kbd>0</kbd> ' + (theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري') + '</span>' +
       '<span class="state' + (online ? '' : ' off') + '" id="state">' + esc(st) + '</span></div>'
   }
   function render() {
-    var body = [view1, view2, view3, view4, view5, view6, view7, view8, view9][view - 1]()
+    var body = [view1, view2, view3, view4, view5, view6, view7, view8, view9, view10][view - 1]()
     app.innerHTML = body + footer()
   }
   function setView(v) {

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import type { IndicatorDetailDoc, JourneyDoc, WebsiteNews, BranchContacts, CsrPlan, PbxBranchReport, PbxDirectory, PbxOfficer, PbxReport, StudentCounts, StudentTarget, AlertState, Branch, CalendarEvent, CollectionName, ComplaintReport, CsrInitiative, CsrPartner, Competitor, CompetitorsMeta, ConnectionState, FileItem, IndicatorKey, IndicatorSummary, Meta, RemedialFile, RemedialLogEntry, RemedialMonthly, RemedialRow, RemedialStage, RemedialSync, Settings, SocialAccount, SocialReading, StageSummary, SyncEvent } from "./types"
+import type { IndicatorDetailDoc, JourneyDoc, WebsiteNews, BranchContacts, CsrPlan, PbxBranchReport, PbxDirectory, PbxOfficer, PbxReport, StudentCounts, StudentTarget, RivalSheet, AlertState, Branch, CalendarEvent, CollectionName, ComplaintReport, CsrInitiative, CsrPartner, Competitor, CompetitorsMeta, ConnectionState, FileItem, IndicatorKey, IndicatorSummary, Meta, RemedialFile, RemedialLogEntry, RemedialMonthly, RemedialRow, RemedialStage, RemedialSync, Settings, SocialAccount, SocialReading, StageSummary, SyncEvent } from "./types"
 import { buildLink } from "./links"
 import { expandDetails } from "./indicators"
 import { cryptoAvailable, decryptDoc, encryptDoc, fromB64, importDataKey, isEncrypted, keyIdOf, unwrapKey, wrapKey, type VaultDoc } from "@/lib/vault"
@@ -87,6 +87,7 @@ export type Data = {
   pbxDirectory: PbxDirectory | null
   /** pulls (StudentCounts) and next-year targets (StudentTarget) share the owner-only collection */
   studentCounts: (StudentCounts | StudentTarget)[]
+  rivalCompanies: RivalSheet[]
   csrPlans: CsrPlan[]
   /** «رحلة العميل»: map points and situations, for signed-in members */
   journey: JourneyDoc[]
@@ -96,8 +97,8 @@ export type Data = {
   contacts: BranchContacts | null
 }
 
-const EMPTY: Data = { branches: [], indicators: [], indicatorDetails: [], stages: [], files: [], meta: null, syncLog: [], settings: null, alertState: [], socialAccounts: [], socialReadings: [], remedialFiles: [], remedialStages: [], remedialRows: [], remedialMonthly: [], remedialLog: [], remedialSync: [], events: [], competitors: [], competitorsMeta: null, complaintReports: [], csrInitiatives: [], csrPartners: [], pbxOfficers: [], pbxReports: [], pbxBranchReports: [], pbxDirectory: null, csrPlans: [], studentCounts: [], journey: [], websiteNews: [], contacts: null }
-const COLLECTIONS: CollectionName[] = ["branches", "indicators", "indicatorDetails", "files", "meta", "syncLog", "settings", "alertState", "socialAccounts", "socialReadings", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "events", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey", "websiteNews"]
+const EMPTY: Data = { branches: [], indicators: [], indicatorDetails: [], stages: [], files: [], meta: null, syncLog: [], settings: null, alertState: [], socialAccounts: [], socialReadings: [], remedialFiles: [], remedialStages: [], remedialRows: [], remedialMonthly: [], remedialLog: [], remedialSync: [], events: [], competitors: [], competitorsMeta: null, complaintReports: [], csrInitiatives: [], csrPartners: [], pbxOfficers: [], pbxReports: [], pbxBranchReports: [], pbxDirectory: null, csrPlans: [], studentCounts: [], journey: [], websiteNews: [], rivalCompanies: [], contacts: null }
+const COLLECTIONS: CollectionName[] = ["branches", "indicators", "indicatorDetails", "files", "meta", "syncLog", "settings", "alertState", "socialAccounts", "socialReadings", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "events", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey", "websiteNews", "rivalCompanies"]
 const NONE_LOADED = Object.fromEntries(COLLECTIONS.map((c) => [c, false])) as Record<CollectionName, boolean>
 
 /**
@@ -105,7 +106,7 @@ const NONE_LOADED = Object.fromEntries(COLLECTIONS.map((c) => [c, false])) as Re
  * (`{ enc }`) and only become readable after the vault is opened. A document
  * still in plain form (before the move to encryption) passes through as is.
  */
-export const PROTECTED: CollectionName[] = ["branches", "indicators", "indicatorDetails", "meta", "syncLog", "alertState", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey", "websiteNews"]
+export const PROTECTED: CollectionName[] = ["branches", "indicators", "indicatorDetails", "meta", "syncLog", "alertState", "remedialFiles", "remedialStages", "remedialRows", "remedialMonthly", "remedialLog", "remedialSync", "competitors", "competitorsMeta", "complaintReports", "csrInitiatives", "csrPartners", "pbxOfficers", "pbxReports", "pbxBranchReports", "pbxDirectory", "csrPlans", "studentCounts", "journey", "websiteNews", "rivalCompanies"]
 const PROTECTED_SET = new Set<CollectionName>(PROTECTED)
 
 export type VaultStatus = "loading" | "none" | "locked" | "unlocked" | "unsupported"

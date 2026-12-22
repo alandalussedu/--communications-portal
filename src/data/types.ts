@@ -253,7 +253,7 @@ export type Meta = {
   sources: SourceInfo[]
 }
 
-export type CollectionName = "branches" | "indicators" | "indicatorDetails" | "files" | "meta" | "syncLog" | "settings" | "alertState" | "socialAccounts" | "socialReadings" | "remedialFiles" | "remedialStages" | "remedialRows" | "remedialMonthly" | "remedialLog" | "remedialSync" | "events" | "competitors" | "competitorsMeta" | "complaintReports" | "csrInitiatives" | "csrPartners" | "pbxOfficers" | "pbxReports" | "pbxBranchReports" | "pbxDirectory" | "csrPlans" | "studentCounts" | "journey" | "websiteNews"
+export type CollectionName = "branches" | "indicators" | "indicatorDetails" | "files" | "meta" | "syncLog" | "settings" | "alertState" | "socialAccounts" | "socialReadings" | "remedialFiles" | "remedialStages" | "remedialRows" | "remedialMonthly" | "remedialLog" | "remedialSync" | "events" | "competitors" | "competitorsMeta" | "complaintReports" | "csrInitiatives" | "csrPartners" | "pbxOfficers" | "pbxReports" | "pbxBranchReports" | "pbxDirectory" | "csrPlans" | "studentCounts" | "journey" | "websiteNews" | "rivalCompanies"
 
 /* ------------------------------------------------------------ branch CSR plans, read from «PROJECTS 2027» in each branch file */
 export type CsrPlanStep = { action: string; owner: string; date: string; dateIso: string | null; dateFlag: "before-year" | null; budget: string; budgetNum: number | null; item: string; tech: string; reply: string; row: number }
@@ -689,6 +689,23 @@ export type StudentTarget = {
   year: string
   branches: Record<string, number>
   updatedAt: string
+}
+
+/* ------------------------------------------------------------ «الشركات المنافسة» (owner only) */
+/** One sheet of the companies file (a month's comparison), read by tools/companies.py. The id is the month. */
+export type RivalSheet = {
+  id: string
+  /** YYYY-MM */
+  month: string
+  /** the sheet's name in the file */
+  sheet: string
+  title: string
+  /** [key, label, group] in the file's order; a column the tool does not know has a key starting with x_ */
+  cols: [string, string, string][]
+  /** n = the company, c = its cells as written (empty and «-» cells are left out) */
+  rows: { n: string; c: Record<string, string> }[]
+  sourceUrl?: string
+  readAt: string
 }
 
 /* ------------------------------------------------------------ «رحلة العميل» (collection journey, members only) */

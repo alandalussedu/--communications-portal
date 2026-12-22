@@ -13,6 +13,7 @@ import { BuilderPage } from "@/pages/BuilderPage"
 import { SocialPage } from "@/pages/SocialPage"
 import { RemedialPage } from "@/pages/RemedialPage"
 import { CompetitorsPage } from "@/pages/CompetitorsPage"
+import { CompaniesPage } from "@/pages/CompaniesPage"
 import { CalendarPage } from "@/pages/CalendarPage"
 import { MembersPage } from "@/pages/MembersPage"
 import { CsrPage } from "@/pages/CsrPage"
@@ -97,6 +98,8 @@ function lockedPage(route: ReturnType<typeof useRouter>["route"], nonce: number)
       return <DisplayPage key="display" />
     case "competitors":
       return <CompetitorsPage key={nonce} />
+    case "companies":
+      return <CompaniesPage key={nonce} />
     case "builder":
       return <BuilderPage key={nonce} />
     default:
