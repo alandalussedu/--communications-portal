@@ -22,11 +22,22 @@ type M = [number, number, number, number, number, number]
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]]
 const ID: M = [1, 0, 0, 1, 0, 0]
 
+/** the area a form shows (its BBox) in page units; what the form draws outside it is not on the page */
+type Box = [number, number, number, number]
+function boxOf(b: ArrayLike<number>, m: M): Box {
+  const xs = [b[0], b[2], b[0], b[2]].map((x, i) => x * m[0] + (i < 2 ? b[1] : b[3]) * m[2] + m[4])
+  const ys = [b[0], b[2], b[0], b[2]].map((x, i) => x * m[1] + (i < 2 ? b[1] : b[3]) * m[3] + m[5])
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
 /** the glyphs of one page, positioned by following the text state through its operator list */
 export function glyphsFromOps(fnArray: number[], argsArray: unknown[][], OPS: OpsCodes, boldFonts: Set<string>): Glyph[] {
   const out: Glyph[] = []
   let ctm: M = ID
   const stack: M[] = []
+  // a logo cut out of another report carries that report's whole text, hidden by the form's box
+  const boxes: Box[] = []
+  const hidden = (x: number, y: number) => boxes.some((b) => x < b[0] - 1 || x > b[2] + 1 || y < b[1] - 1 || y > b[3] + 1)
   let tm: M = ID, tlm: M = ID
   let font = "", size = 0, tc = 0, tw = 0, th = 1, tl = 0, rise = 0
   const ops: Op[] = fnArray.map((fn, i) => ({ fn, args: argsArray[i] ?? [] }))
@@ -36,8 +47,8 @@ export function glyphsFromOps(fnArray: number[], argsArray: unknown[][], OPS: Op
       case OPS.restore: ctm = stack.pop() ?? ID; break
       case OPS.transform: ctm = mul(args as M, ctm); break
       // a form (the logo, a stamp) draws in its own coordinates
-      case OPS.paintFormXObjectBegin: stack.push(ctm); if (Array.isArray(args[0])) ctm = mul(args[0] as M, ctm); break
-      case OPS.paintFormXObjectEnd: ctm = stack.pop() ?? ID; break
+      case OPS.paintFormXObjectBegin: stack.push(ctm); if (Array.isArray(args[0])) ctm = mul(args[0] as M, ctm); boxes.push(args[1] ? boxOf(args[1] as ArrayLike<number>, ctm) : [-Infinity, -Infinity, Infinity, Infinity]); break
+      case OPS.paintFormXObjectEnd: ctm = stack.pop() ?? ID; boxes.pop(); break
       case OPS.beginText: tm = ID; tlm = ID; break
       case OPS.setFont: font = String(args[0]); size = Number(args[1]); break
       case OPS.setCharSpacing: tc = Number(args[0]); break
@@ -65,7 +76,7 @@ export function glyphsFromOps(fnArray: number[], argsArray: unknown[][], OPS: Op
           // a zero-width glyph mapped to a plain ASCII character (a letter, «:», even a digit) is a mark drawn over a
           // letter, which the font gives no real character: left out, or it would read as a stray digit or colon
           const ghost = (g.width ?? 0) === 0 && /^[\x21-\x7E]$/.test(ch)
-          if (ch && !ghost) out.push({ ch, x: m[4], w: adv * Math.hypot(ctm[0], ctm[1]), y: m[5], size: size * scale, font, bold: boldFonts.has(font) })
+          if (ch && !ghost && !hidden(m[4], m[5])) out.push({ ch, x: m[4], w: adv * Math.hypot(ctm[0], ctm[1]), y: m[5], size: size * scale, font, bold: boldFonts.has(font) })
           tm = mul([1, 0, 0, 1, adv, 0], tm)
         }
         break
