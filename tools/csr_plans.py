@@ -11,14 +11,17 @@ connector does the reading:
      linkSource "owner" (a link the platform owner gave directly, e.g. hamdaniya
      and riyadh on 14 Dec 2026) keeps it: map it as
      ["<fileId>", <sheetId>, "<sourceUrl>"] from that doc, not null.
-  2. For each linked branch, fetch «<sheet>!Q1:AD120» (riyadh runs to row 101, four projects) with spreadsheets.get
+  2. For each linked branch, fetch «<sheet>!Q1:AD300» (sheets grow: manar and faiha pass row 120) with spreadsheets.get
      (includeGridData, fields sheets.properties + sheets.data.rowData.values)
      and save the response as <raw-dir>/raw_<slug>.json.
   3. python3 tools/csr_plans.py --map map.json --raw-dir DIR --register-id ID --out DIR
      writes docs.json and write.sql (upserts into public.docs, collection csrPlans).
 
 Cells are found by their labels (المسار التعليمي / اسم المشروع / خطة العمل ...),
-not fixed rows, so template variants parse. Dates come from the stored date value.
+not fixed rows, so template variants parse. Every «اسم المشروع» row starts a project;
+one with no track heading above it takes its track from «رفاد/بصائر» in its title (manar) or
+the last track heading, and says so in trackNote. A second section with its own counter
+(faiha: boys, then girls) adds to the counter and is noted in issues. Dates come from the stored date value.
 No file IDs live in this repository.
 """
 import argparse,os
@@ -70,23 +73,43 @@ def heading(t):
     for k,tr in HEAD:
         if t.startswith(k): return tr
     return None
+PLAN=('خطة العمل','خطه العمل')
+SUBTRACK={'رفاد':'edu','بصائر':'val'}  # manar: رفاد is the sheet's educational part, بصائر its values part
+def find_starts(grid):
+    """(row, track, note, has heading row) for every project block."""
+    starts=[]; last='other'
+    for i,row in enumerate(grid):
+        q=T(row,'Q')
+        if q and heading(q): last=heading(q); starts.append((i,last,None)); continue
+        if q!='اسم المشروع' or (starts and starts[-1][0]==i-1): continue
+        above=T(grid[i-1],'Q') if i else ''
+        sub=next((t for k,t in SUBTRACK.items() if k in [x.strip() for x in above.split('|')]),None)
+        if sub: starts.append((i-1,sub,'حُدّد المسار من عنوان المشروع في الورقة (رفاد: تعليمي، بصائر: تربوي قيمي).'))
+        else: starts.append((i-1,last,'لا عنوان مسار فوق المشروع في الورقة؛ أُخذ مسار آخر عنوان قبله.'))
+    return starts
 def parse(path):
     props,sr,grid=load(path)
-    out={'sheetId':props['sheetId'],'sheetTitle':props['title'],'summary':None,'kpi':[],'projects':[]}
+    out={'sheetId':props['sheetId'],'sheetTitle':props['title'],'summary':None,'kpi':[],'projects':[]}; more=[]
     # summary + kpi
     for i,row in enumerate(grid):
         if T(row,'V')=='عدد المشاريع':
-            out['summary']={'projects':num(T(row,'W')),'approved':num(T(row,'Y')),'notApproved':num(T(row,'AA')),'measure':T(row,'AC') or None}
-        if T(row,'R')=='نتيجة العام السابق' and i+1<len(grid):
+            c={'projects':num(T(row,'W')),'approved':num(T(row,'Y')),'notApproved':num(T(row,'AA')),'measure':T(row,'AC') or None}
+            if out['summary'] is None: out['summary']=c
+            else:
+                for k in ('projects','approved','notApproved'): out['summary'][k]=(out['summary'][k] or 0)+(c[k] or 0)
+        if T(row,'R')=='نتيجة العام السابق' and i+1<len(grid) and out['kpi']:
+            more.append(T(grid[i+1],'AC') or '—')
+        elif T(row,'R')=='نتيجة العام السابق' and i+1<len(grid):
             nxt=grid[i+1]
             for c in ['R','S','T','U','V','W','X','Y','Z','AA','AB','AC']:
                 h=T(row,c); v=T(nxt,c)
                 if h or v: out['kpi'].append({'col':c,'label':h,'value':v or None})
     # project blocks
-    starts=[(i,heading(T(row,'Q'))) for i,row in enumerate(grid) if T(row,'Q') and heading(T(row,'Q'))]
-    for k,(i,tr) in enumerate(starts):
+    starts=find_starts(grid)
+    for k,(i,tr,note) in enumerate(starts):
         end=starts[k+1][0] if k+1<len(starts) else len(grid)
         p={'track':tr,'heading':re.sub(r'\s+',' ',T(grid[i],'Q')),'row':sr+i+1,'name':'','nameLink':None,'goal':'','description':'','audience':'','target':'','follow':None,'indicators':[],'approval':None,'approvalNote':'','steps':[]}
+        if note: p['trackNote']=note
         mode=None
         for r in range(i+1,end):
             row=grid[r]; q=T(row,'Q')
@@ -96,11 +119,12 @@ def parse(path):
                 if T(row,'AA') or L(row,'AA'): p['follow']={'text':T(row,'AA'),'url':L(row,'AA') or (T(row,'AA') if T(row,'AA').startswith('http') else None)}
                 continue
             if q=='وصف مختصر': p['description']=T(row,'S'); mode='ind'
-            if mode=='ind' and q!='خطة العمل':
+            if q in ('info','المسؤولية المجتمعية'): mode=None; continue  # a new section of the sheet
+            if mode=='ind' and q not in PLAN and not q.startswith('الاجراءات'):
                 v=T(row,'AA')
                 if v and v not in p['indicators']: p['indicators'].append(v)
                 continue
-            if q=='خطة العمل': p['approval']=T(row,'X') or None; p['approvalNote']=T(row,'AA'); mode=None; continue
+            if q in PLAN: p['approval']=T(row,'X') or None; p['approvalNote']=T(row,'AA'); mode=None; continue
             if q.startswith('الاجراءات'): mode='steps'; continue
             if mode=='steps':
                 st={'action':q,'owner':T(row,'U'),'date':T(row,'W'),'budget':T(row,'Y'),'item':T(row,'Z'),'tech':T(row,'AA'),'reply':T(row,'AC')}
@@ -112,6 +136,7 @@ def parse(path):
         if tr=='other' and empty: continue
         p['empty']=empty
         out['projects'].append(p)
+    out['more']=more
     return out
 
 YEAR_START='2026-08-01'
@@ -130,6 +155,8 @@ def build(mapping,raw_dir,register_id):
         s=d['summary'] or {}
         if s.get('approved') is not None and int(s['approved'])!=approvedCount:
             issues.append(f"عدّاد الورقة يذكر {int(s['approved'])} معتمد، والمشاريع المعتمدة في خانة «حالة الاعتماد» {approvedCount}.")
+        if d['more']:
+            issues.append('في الورقة أكثر من قسم للمسؤولية المجتمعية، لكل قسم عدّاد ومؤشرات. المؤشرات المعروضة للقسم الأول، و«تحقق مستهدف العام» في الأقسام التالية: '+'، '.join(d['more'])+'.')
         for p in d['projects']:
             if p['heading'].startswith('المشروع الفصل'): p['trackNote']='حُدّد المسار بترتيب المشروع في الورقة (الأول تعليمي، الثاني تربوي قيمي).'
             for st in p['steps']:
