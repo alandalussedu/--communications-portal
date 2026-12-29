@@ -366,7 +366,9 @@ export type PbxDirectory = {
 /* ------------------------------------------------------------ monthly complaint reports (uploaded Word files) */
 /** One piece of the report, in the order it appears in the Word file. Nothing is computed or added. */
 export type ComplaintBlock = { t: "p"; style: "title" | "h1" | "h2" | "p"; text: string } | { t: "table"; rows: string[][] }
-/** id = `${branch}__${month}`. The original file is kept in the collection complaintFiles under the same id. */
+/** the part of the branch a report covers, when the branch sends one for each */
+export type ComplaintSection = "boys" | "girls" | "little"
+/** id = `${branch}__${month}`, with `__${section}` for a second report of the same branch. `branch` is «all» for the month's consolidated report. The original file is kept in the collection complaintFiles under the same id. */
 export type ComplaintReport = {
   id: string
   branch: string
@@ -376,6 +378,7 @@ export type ComplaintReport = {
   fileName: string
   fileSize: number
   /** Word: the file's text and tables in order. PDF: empty, the page shows the file's own pages. */
+  section?: ComplaintSection
   blocks: ComplaintBlock[]
   uploadedAt: string
   /** absent for Word files */

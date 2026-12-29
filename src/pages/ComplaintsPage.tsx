@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowRight, Download, FileText, Loader2, Trash2, Upload } from "lucide-react"
+import { ArrowRight, Download, Files, FileText, Loader2, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { useStore } from "@/data/store"
-import type { Branch, ComplaintBlock, ComplaintReport } from "@/data/types"
+import type { Branch, ComplaintBlock, ComplaintReport, ComplaintSection } from "@/data/types"
 import { branchNameFrom, monthFrom, monthLabel, readDocx } from "@/lib/docx"
 import { readComplaintFile } from "@/lib/backend"
 import { openPdf, pdfBlocks, pdfFirstPageText } from "@/lib/pdf"
@@ -17,11 +17,34 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
  * «الشكاوى»: each branch's monthly complaint report, shown exactly as its file has it:
  * a Word file as its text and tables in their order; a PDF file rebuilt the same way from its glyphs (its own
  * pages one click away, or shown alone when it has no readable text).
- * Nothing is summed, charted or classified here. A branch without a file for the month has no complaints.
+ * Nothing is summed, charted or classified here. The month may also have one consolidated report of all branches
+ * (`ALL`), shown first. A branch without a file has no complaints; in a month with a consolidated report it reads
+ * «لم يُرفع تقرير» instead, because that report says a missing branch is not one without complaints.
+ * A branch may send a report for each section (boys, girls, little): one document for each.
  */
 
 /** File names that differ from the platform's branch name. Confirmed by the platform owner. */
 const ALIASES: Record<string, string> = { [normalize("الموهوبين")]: "shatee-gifted" }
+/** the `branch` of the month's consolidated report */
+const ALL = "all"
+const ALL_LABEL = "التقرير المجمّع"
+const SECTIONS: Record<ComplaintSection, string> = { boys: "بنين", girls: "بنات", little: "الأندلس الصغيرة" }
+const SECTION_KEYS = Object.keys(SECTIONS) as ComplaintSection[]
+const sectionOrder = (r: ComplaintReport) => (r.section ? SECTION_KEYS.indexOf(r.section) : -1)
+
+const isConsolidated = (title: string, fileName: string) => /المجم\u0651?ع/.test(title) || /consolidated/i.test(fileName)
+
+/** the section named after the branch in the report's head («فرع أبها - بنات»), else in the file name; not when both are named */
+function sectionFrom(blocks: ComplaintBlock[], fileName: string): ComplaintSection | "" {
+  for (const b of blocks.slice(0, 4)) {
+    if (b.t !== "p") continue
+    const m = /فرع\s.+?\s[-–—]\s*(بنين|بنات|الأندلس الصغيرة)\s*$/.exec(b.text.trim())
+    if (m) return SECTION_KEYS.find((k) => SECTIONS[k] === m[1]) ?? ""
+  }
+  const boys = /(^|[^a-z])boys([^a-z]|$)/i.test(fileName), girls = /(^|[^a-z])girls([^a-z]|$)/i.test(fileName)
+  return boys === girls ? "" : boys ? "boys" : "girls"
+}
+
 const MAX_BYTES = 2 * 1024 * 1024
 const MAX_PDF_BYTES = 4 * 1024 * 1024
 const isPdf = (f: { name: string; type?: string }) => /\.pdf$/i.test(f.name) || f.type === "application/pdf"
@@ -51,12 +74,21 @@ export function ComplaintsPage() {
   const months = useMemo(() => [...new Set(reports.map((r) => r.month))].sort().reverse(), [reports])
   const [monthPick, setMonth] = useState<string | null>(null)
   const month = monthPick ?? months[0] ?? thisMonth()
-  const byBranch = useMemo(() => new Map(reports.filter((r) => r.month === month).map((r) => [r.branch, r])), [reports, month])
-  const [sel, setSel] = useState<string | null>(null)
+  const byBranch = useMemo(() => {
+    const m = new Map<string, ComplaintReport[]>()
+    for (const r of reports) if (r.month === month) m.set(r.branch, [...(m.get(r.branch) ?? []), r].sort((a, b) => sectionOrder(a) - sectionOrder(b)))
+    return m
+  }, [reports, month])
+  const whole = byBranch.has(ALL)
+  const [sel, setSelected] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const setSel = (s: string | null) => (setSelected(s), setOpenId(null))
   const [uploading, setUploading] = useState(false)
-  // on wide screens a report is always open: the chosen branch, else the first one with a report
-  const shown = sel ?? branches.find((b) => byBranch.has(b.slug))?.slug ?? branches[0]?.slug ?? null
-  const shownBranch = branches.find((b) => b.slug === shown)
+  // on wide screens a report is always open: the chosen one, else the consolidated report, else the first branch with a report
+  const shown = sel ?? (whole ? ALL : null) ?? branches.find((b) => byBranch.has(b.slug))?.slug ?? branches[0]?.slug ?? null
+  const shownName = shown === ALL ? ALL_LABEL : branches.find((b) => b.slug === shown)?.name
+  const shownReports = (shown && byBranch.get(shown)) || []
+  const report = shownReports.find((r) => r.id === openId) ?? shownReports[0]
 
   const monthOptions = months.length ? months : [month]
   return (
@@ -64,7 +96,7 @@ export function ComplaintsPage() {
       <PageHeader
         eyebrow="الأداء والتطوير"
         title="تقارير الشكاوى الشهرية"
-        description="تقرير كل فرع كما ورد في ملفه."
+        description="تقرير كل فرع، والتقرير المجمّع للشهر إن وُجد، كما وردت في ملفاتها."
         actions={
           <>
             <label className="sr-only" htmlFor="c-month">الشهر</label>
@@ -92,8 +124,24 @@ export function ComplaintsPage() {
           {/* phones: the list first, then the chosen report on its own */}
           <nav aria-label="الفروع" className={cn("overflow-hidden rounded-2xl border bg-card", sel && "hidden lg:block")}>
             <ul>
+              {whole && (
+                <li className="border-b">
+                  <button
+                    type="button"
+                    onClick={() => setSel(ALL)}
+                    aria-current={shown === ALL ? "true" : undefined}
+                    className={cn("flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2.5 text-start hover:bg-accent/50", shown === ALL && "lg:bg-secondary/60 lg:shadow-[inset_-4px_0_0_hsl(var(--primary))]")}
+                  >
+                    <span className="flex flex-col">
+                      <span className="text-[16px] font-extrabold text-primary">{ALL_LABEL}</span>
+                      <span className="text-[13px] text-muted-foreground">كل الفروع · {monthLabel(month)}</span>
+                    </span>
+                    <Files className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                  </button>
+                </li>
+              )}
               {branches.map((b) => {
-                const r = byBranch.get(b.slug)
+                const rs = byBranch.get(b.slug)
                 const on = b.slug === shown
                 return (
                   <li key={b.slug} className="border-b last:border-b-0">
@@ -104,10 +152,12 @@ export function ComplaintsPage() {
                       className={cn("flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-start text-[15px] hover:bg-accent/50", on && "lg:bg-secondary/60 lg:shadow-[inset_-4px_0_0_hsl(var(--primary))]")}
                     >
                       <span className="font-medium">{b.name}</span>
-                      {r ? (
-                        <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-[12px] font-bold text-secondary-foreground">تقرير {monthLabel(month)}</span>
+                      {rs ? (
+                        <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-[12px] font-bold text-secondary-foreground">
+                          {rs.some((r) => r.section) ? `تقرير ${rs.map((r) => (r.section ? SECTIONS[r.section] : "الفرع")).join(" و")}` : `تقرير ${monthLabel(month)}`}
+                        </span>
                       ) : (
-                        <span className="shrink-0 text-[12px] text-muted-foreground">لا توجد شكاوى</span>
+                        <span className="shrink-0 text-[12px] text-muted-foreground">{whole ? "لم يُرفع تقرير" : "لا توجد شكاوى"}</span>
                       )}
                     </button>
                   </li>
@@ -119,16 +169,36 @@ export function ComplaintsPage() {
             {sel && (
               <button type="button" onClick={() => setSel(null)} className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-bold text-primary lg:hidden">
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                كل الفروع
+                كل التقارير
               </button>
             )}
-            {shownBranch &&
-              (byBranch.get(shownBranch.slug) ? (
-                <ReportView report={byBranch.get(shownBranch.slug)!} branchName={shownBranch.name} />
+            {shownReports.length > 1 && (
+              <div role="group" aria-label={`تقارير ${shownName}`} className="mb-3 flex flex-wrap gap-2">
+                {shownReports.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-pressed={r === report}
+                    onClick={() => setOpenId(r.id)}
+                    className={cn("inline-flex h-11 items-center rounded-full border px-5 text-[15px] font-bold", r === report ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent")}
+                  >
+                    {r.section ? SECTIONS[r.section] : "الفرع"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {shownName &&
+              (report ? (
+                <ReportView key={report.id} report={report} branchName={report.section ? `${shownName} - ${SECTIONS[report.section]}` : shownName} />
               ) : (
                 <Panel className="flex min-h-72 flex-col items-center justify-center gap-1 p-8 text-center">
-                  <p className="text-[22px] font-bold">{shownBranch.name}</p>
-                  <p className="text-[16px] text-muted-foreground">لا توجد شكاوى</p>
+                  <p className="text-[22px] font-bold">{shownName}</p>
+                  <p className="text-[16px] text-muted-foreground">{whole ? `لم يُرفع تقرير لشهر ${monthLabel(month)}` : "لا توجد شكاوى"}</p>
+                  {whole && (
+                    <button type="button" onClick={() => setSel(ALL)} className="mt-3 inline-flex h-11 items-center rounded-full border px-5 text-[15px] font-bold hover:bg-accent">
+                      افتح التقرير المجمّع
+                    </button>
+                  )}
                 </Panel>
               ))}
           </div>
@@ -140,7 +210,7 @@ export function ComplaintsPage() {
           <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-3xl" dir="rtl">
             <SheetHeader className="pe-12 text-start">
               <SheetTitle className="text-start text-[22px] font-bold">رفع تقارير الشكاوى</SheetTitle>
-              <SheetDescription className="text-start text-[15px]">تتعرف المنصة على الفرع والشهر من عنوان كل ملف، وتعرضها هنا لتأكيدها قبل الحفظ.</SheetDescription>
+              <SheetDescription className="text-start text-[15px]">تتعرف المنصة على الفرع والقسم والشهر، وعلى التقرير المجمّع، من عنوان كل ملف، وتعرضها هنا لتأكيدها قبل الحفظ.</SheetDescription>
             </SheetHeader>
             <UploadForm
               branches={branches}
@@ -234,7 +304,7 @@ function ReportView({ report, branchName }: { report: ComplaintReport; branchNam
     <Panel className="p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
         <div className="min-w-0">
-          <h2 className="whitespace-pre-line text-[21px] font-extrabold leading-snug">{titleIdx >= 0 ? (report.blocks[titleIdx] as { text: string }).text : pdf ? `تقرير شكاوى ${branchName} · ${monthLabel(report.month)}` : branchName}</h2>
+          <h2 className="whitespace-pre-line text-[21px] font-extrabold leading-snug">{titleIdx >= 0 ? (report.blocks[titleIdx] as { text: string }).text : pdf ? `${report.branch === ALL ? ALL_LABEL : `تقرير شكاوى ${branchName}`} · ${monthLabel(report.month)}` : branchName}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted-foreground" dir="ltr" style={{ justifyContent: "flex-end" }}>
             {report.fileName}
             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -256,7 +326,7 @@ function ReportView({ report, branchName }: { report: ComplaintReport; branchNam
               type="button"
               disabled={!!busy}
               onClick={async () => {
-                if (!window.confirm(`حذف تقرير شكاوى ${branchName} لشهر ${monthLabel(report.month)}؟`)) return
+                if (!window.confirm(`حذف ${report.branch === ALL ? ALL_LABEL : `تقرير شكاوى ${branchName}`} لشهر ${monthLabel(report.month)}؟`)) return
                 setBusy("del")
                 await deleteComplaintReport(report.id)
                 setBusy("")
@@ -336,7 +406,7 @@ function PdfPages({ id }: { id: string }) {
 }
 
 /* ------------------------------------------------------------ upload (editors) */
-type Row = { key: string; file: File; pdf?: boolean; blocks?: ComplaintBlock[]; title?: string; branch: string; month: string; error?: string }
+type Row = { key: string; file: File; pdf?: boolean; blocks?: ComplaintBlock[]; title?: string; branch: string; section: ComplaintSection | ""; month: string; error?: string }
 
 const toB64 = (f: File) =>
   new Promise<string>((res, rej) => {
@@ -361,38 +431,38 @@ function UploadForm({ branches, existing, onDone }: { branches: Branch[]; existi
       const key = `${file.name}-${file.size}-${file.lastModified}`
       if (isPdf(file)) {
         if (file.size > MAX_PDF_BYTES) {
-          next.push({ key, file, branch: "", month: "", error: "ملف PDF أكبر من 4MB" })
+          next.push({ key, file, branch: "", section: "", month: "", error: "ملف PDF أكبر من 4MB" })
           continue
         }
         let blocks: ComplaintBlock[] = []
         try {
           blocks = await pdfBlocks(file)
         } catch {
-          next.push({ key, file, branch: "", month: "", error: "تعذّرت قراءة ملف PDF" })
+          next.push({ key, file, branch: "", section: "", month: "", error: "تعذّرت قراءة ملف PDF" })
           continue
         }
         // no readable text (a scan): the report shows the file's pages, and the branch and month come from its name
         const t = blocks.find((b) => b.t === "p" && b.style === "title")
         const title = t && t.t === "p" ? t.text : undefined
         const text = blocks.length ? blocks.slice(0, 4).map((b) => (b.t === "p" ? b.text : "")).join(" ") : ((await pdfFirstPageText(file)) ?? "")
-        next.push({ key, file, pdf: true, blocks, title, branch: branchIn(`${text} ${file.name}`, branches), month: monthFrom(text, file.name) ?? "" })
+        next.push({ key, file, pdf: true, blocks, title, ...(isConsolidated(title ?? text, file.name) ? { branch: ALL, section: "" as const } : { branch: branchIn(`${text} ${file.name}`, branches), section: sectionFrom(blocks, file.name) }), month: monthFrom(text, file.name) ?? "" })
         continue
       }
       if (!/\.docx$/i.test(file.name)) {
-        next.push({ key, file, branch: "", month: "", error: "ليس ملف Word ‎(.docx) ولا PDF" })
+        next.push({ key, file, branch: "", section: "", month: "", error: "ليس ملف Word ‎(.docx) ولا PDF" })
         continue
       }
       if (file.size > MAX_BYTES) {
-        next.push({ key, file, branch: "", month: "", error: "الملف أكبر من 2MB" })
+        next.push({ key, file, branch: "", section: "", month: "", error: "الملف أكبر من 2MB" })
         continue
       }
       try {
         const blocks = await readDocx(file)
         const t = blocks.find((b) => b.t === "p" && b.style === "title")
         const title = t && t.t === "p" ? t.text : undefined
-        next.push({ key, file, blocks, title, branch: matchBranch(branchNameFrom(blocks), branches), month: monthFrom(title ?? "", file.name) ?? "" })
+        next.push({ key, file, blocks, title, ...(isConsolidated(title ?? "", file.name) ? { branch: ALL, section: "" as const } : { branch: matchBranch(branchNameFrom(blocks), branches), section: sectionFrom(blocks, file.name) }), month: monthFrom(title ?? "", file.name) ?? "" })
       } catch {
-        next.push({ key, file, branch: "", month: "", error: "تعذّرت قراءة الملف" })
+        next.push({ key, file, branch: "", section: "", month: "", error: "تعذّرت قراءة الملف" })
       }
     }
     setRows((prev) => [...prev.filter((p) => !next.some((n) => n.key === p.key)), ...next])
@@ -401,13 +471,21 @@ function UploadForm({ branches, existing, onDone }: { branches: Branch[]; existi
   }
 
   const set = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
-  const ids = rows.map((r) => (r.branch && r.month ? `${r.branch}__${r.month}` : ""))
+  // the document a row is saved in: the branch's report for the same month and section, or a new one beside the other section's
+  const same = (r: Row) => existing.find((e) => e.branch === r.branch && e.month === r.month && (e.section ?? "") === r.section)
+  const idOf = (r: Row) => {
+    const base = `${r.branch}__${r.month}`
+    const found = same(r)
+    if (found) return found.id
+    return r.section ? `${base}__${r.section}` : existing.some((e) => e.id === base) ? `${base}__full` : base
+  }
+  const ids = rows.map((r) => (r.branch && r.month && !r.error ? idOf(r) : ""))
   const status = (r: Row, i: number): { text: string; ok: boolean } => {
     if (r.error) return { text: r.error, ok: false }
     if (!r.branch) return { text: "اختر الفرع", ok: false }
     if (!/^\d{4}-\d{2}$/.test(r.month)) return { text: "اختر الشهر", ok: false }
-    if (ids.indexOf(ids[i]) !== i) return { text: "مكرر مع ملف آخر لنفس الفرع والشهر", ok: false }
-    if (existing.some((e) => e.id === ids[i])) return { text: "سيستبدل التقرير الحالي", ok: true }
+    if (ids.indexOf(ids[i]) !== i) return { text: "مكرر مع ملف آخر لنفس الفرع والقسم والشهر", ok: false }
+    if (same(r)) return { text: "سيستبدل التقرير الحالي", ok: true }
     return { text: "جاهز", ok: true }
   }
   const ready = rows.filter((r, i) => status(r, i).ok)
@@ -418,7 +496,7 @@ function UploadForm({ branches, existing, onDone }: { branches: Branch[]; existi
       const now = new Date().toISOString()
       const items = await Promise.all(
         ready.map(async (r) => ({
-          report: { id: `${r.branch}__${r.month}`, branch: r.branch, month: r.month, title: r.title ?? r.file.name, fileName: r.file.name, fileSize: r.file.size, blocks: r.blocks!, uploadedAt: now, ...(r.pdf ? { format: "pdf" as const } : {}) },
+          report: { id: idOf(r), branch: r.branch, ...(r.section ? { section: r.section } : {}), month: r.month, title: r.title ?? r.file.name, fileName: r.file.name, fileSize: r.file.size, blocks: r.blocks!, uploadedAt: now, ...(r.pdf ? { format: "pdf" as const } : {}) },
           file: { name: r.file.name, type: r.pdf ? "application/pdf" : r.file.type, b64: await toB64(r.file) },
         })),
       )
@@ -451,14 +529,24 @@ function UploadForm({ branches, existing, onDone }: { branches: Branch[]; existi
                   <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} className="shrink-0 rounded-md px-2 py-1 text-[13px] text-muted-foreground hover:bg-accent">إزالة</button>
                 </div>
                 {!r.error && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <div>
                       <label htmlFor={`b-${i}`} className="mb-0.5 block text-[13px] text-muted-foreground">الفرع</label>
-                      <select id={`b-${i}`} value={r.branch} onChange={(e) => set(r.key, { branch: e.target.value })} className={selCls}>
+                      <select id={`b-${i}`} value={r.branch} onChange={(e) => set(r.key, { branch: e.target.value, ...(e.target.value === ALL ? { section: "" } : {}) })} className={selCls}>
                         <option value="">اختر الفرع</option>
+                        <option value={ALL}>كل الفروع (مجمّع)</option>
                         {branches.map((b) => <option key={b.slug} value={b.slug}>{b.name}</option>)}
                       </select>
                     </div>
+                    {r.branch !== ALL && (
+                      <div>
+                        <label htmlFor={`s-${i}`} className="mb-0.5 block text-[13px] text-muted-foreground">القسم</label>
+                        <select id={`s-${i}`} value={r.section} onChange={(e) => set(r.key, { section: e.target.value as Row["section"] })} className={selCls}>
+                          <option value="">الفرع كامل</option>
+                          {SECTION_KEYS.map((k) => <option key={k} value={k}>{SECTIONS[k]}</option>)}
+                        </select>
+                      </div>
+                    )}
                     <div>
                       <label htmlFor={`m-${i}`} className="mb-0.5 block text-[13px] text-muted-foreground">الشهر</label>
                       <input id={`m-${i}`} type="month" value={r.month} onChange={(e) => set(r.key, { month: e.target.value })} className={selCls} dir="ltr" />

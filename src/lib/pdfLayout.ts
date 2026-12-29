@@ -7,6 +7,7 @@
  *  - short vowels (ُ ٍ …) are left out: the font maps one letter shape to one string, so a mark met once (سُجل)
  *    sticks to every later use of that shape (باسُميهما); the letters themselves are exact;
  *  - text repeated at the same place on every page (the letterhead) and the logo's lettering are left out;
+ *  - the page number at the foot of a page is left out;
  *  - nothing is added, reworded or computed.
  * Pure functions: the pdf.js part (loading, operator lists) is in pdf.ts.
  */
@@ -73,9 +74,9 @@ export function glyphsFromOps(fnArray: number[], argsArray: unknown[][], OPS: Op
           const m = mul(mul([1, 0, 0, 1, 0, rise], tm), ctm)
           const scale = Math.hypot(m[2], m[3]) || 1
           const ch = (g.unicode ?? "").replace(/[\u064B-\u0652\u0670]/g, "") || (g.unicode ?? "")
-          // a zero-width glyph mapped to a plain ASCII character (a letter, «:», even a digit) is a mark drawn over a
+          // a zero-width glyph mapped to an ASCII character (a letter, «:», even a digit or a control code) is a mark drawn over a
           // letter, which the font gives no real character: left out, or it would read as a stray digit or colon
-          const ghost = (g.width ?? 0) === 0 && /^[\x21-\x7E]$/.test(ch)
+          const ghost = (g.width ?? 0) === 0 && /^[\x00-\x1F\x21-\x7F]$/.test(ch)
           if (ch && !ghost && !hidden(m[4], m[5])) out.push({ ch, x: m[4], w: adv * Math.hypot(ctm[0], ctm[1]), y: m[5], size: size * scale, font, bold: boldFonts.has(font) })
           tm = mul([1, 0, 0, 1, adv, 0], tm)
         }
@@ -203,23 +204,34 @@ function dropChrome(pages: PageGlyphs[]): PageGlyphs[] {
   return pages.map((p) => ({ ...p, glyphs: p.glyphs.filter((g) => !shaped.has(g.font) && !PRESENTATION.test(g.ch) && !(pages.length > 1 && top(p, g) && counts.get(key(g)) === pages.length)) }))
 }
 
+/** line pitch, in font sizes, up to which a line that fills the column goes on in the next one */
+const WRAP = 2.3
+
 export function blocksFromGlyphs(input: PageGlyphs[]): ComplaintBlock[] {
   const pages = dropChrome(input)
-  const all = pages.flatMap((p) => lines(p.glyphs))
+  // the page's own number alone at its foot is not text of the report
+  const isFolio = (l: Line, p: PageGlyphs, i: number) => l.y < p.height * 0.08 && l.glyphs.slice().sort((a, b) => a.x - b.x).map((g) => g.ch).join("") === String(i + 1)
+  const pageLines = pages.map((p, i) => lines(p.glyphs).filter((l) => !isFolio(l, p, i)))
+  const all = pageLines.flat()
   if (!all.length) return []
   const sizes = all.map((l) => Math.round(l.size * 2) / 2)
   const body = mode(sizes)
   const maxSize = Math.max(...sizes)
   const blocks: ComplaintBlock[] = []
-  for (const p of pages) {
-    const ls = lines(p.glyphs)
+  // the width a line of body text fills before it wraps
+  const column = Math.max(...all.map((l) => l.right - l.left))
+  for (const ls of pageLines) {
     let k = 0
     while (k < ls.length) {
       const l = ls[k]
       const gap = body * 0.9
       const segs = segments(l, gap)
       // a table: two lines or more in a row, each split in two cells or more, close to each other
-      if (segs.length >= 2) {
+      // a heading cell on two lines («رقم / الطلب»): its first line stands alone above the header row, over one of its cells
+      // or over the rest of the same cell, just below that row
+      const under = ls[k + 1] && l.y - ls[k + 1].y < body * WRAP && l.right - l.left < column * 0.2 ? segments(ls[k + 1], gap) : []
+      const wrapsHead = segs.length === 1 && under.length >= 2 && [...under, ...(ls[k + 2] ? segments(ls[k + 2], gap) : [])].some((s) => Math.abs(s.left - segs[0].left) < body)
+      if (segs.length >= 2 || wrapsHead) {
         const rows: { line: Line; segs: Seg[] }[] = [{ line: l, segs }]
         let j = k + 1
         while (j < ls.length) {
@@ -246,7 +258,7 @@ export function blocksFromGlyphs(input: PageGlyphs[]): ComplaintBlock[] {
       while (j < ls.length) {
         const n = ls[j]
         const pitch = ls[j - 1].y - n.y
-        if (Math.abs(n.size - l.size) > 0.5 || n.bold !== l.bold || pitch > l.size * 1.75 || segments(n, gap).length >= 2) break
+        if (Math.abs(n.size - l.size) > 0.5 || n.bold !== l.bold || pitch > l.size * (!l.bold && ls[j - 1].right - ls[j - 1].left > column * 0.88 ? WRAP : 1.75) || segments(n, gap).length >= 2) break
         text.push(segments(n, gap).map((s) => s.text).join(" "))
         j++
       }
