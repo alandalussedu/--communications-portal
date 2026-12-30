@@ -742,9 +742,9 @@ export type WebsiteNews = {
   /** YYYY-MM */
   id: string
   month: string
-  /** branch slug → items; a branch left blank is not in the map («لم يُسجَّل»), 0 means none were published */
+  /** branch slug, or `<slug>:ahli` / `<slug>:intl` for a branch in two sections (src/data/news.ts) → items; one left blank is not in the map («لم يُسجَّل»), 0 means none were published */
   counts: Record<string, number>
-  /** optional links to the items, by branch slug */
+  /** optional links to the items, under the same keys */
   links?: Record<string, string[]>
   updatedAt: string
 }
